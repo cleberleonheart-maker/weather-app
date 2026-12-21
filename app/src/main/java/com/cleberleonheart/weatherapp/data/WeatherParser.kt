@@ -1,0 +1,143 @@
+package com.cleberleonheart.weatherapp.data
+
+import org.json.JSONArray
+import org.json.JSONObject
+
+object WeatherParser {
+
+    fun parsePlaces(json: String): List<Place> {
+        val results = JSONObject(json).optJSONArray("results") ?: return emptyList()
+        return buildList {
+            for (index in 0 until results.length()) {
+                val item = results.optJSONObject(index) ?: continue
+                val name = item.optString("name").trim()
+                if (name.isBlank()) continue
+                add(
+                    Place(
+                        id = item.optLong("id"),
+                        name = name,
+                        admin = item.optString("admin1").trim(),
+                        country = item.optString("country").trim(),
+                        latitude = item.optDouble("latitude"),
+                        longitude = item.optDouble("longitude")
+                    )
+                )
+            }
+        }
+    }
+
+    fun parseReport(json: String, place: Place): WeatherReport {
+        val root = JSONObject(json)
+        val currentJson = root.optJSONObject("current")
+            ?: throw IllegalArgumentException("A resposta não contém as condições atuais")
+        val current = CurrentWeather(
+            time = currentJson.optString("time"),
+            temperatureC = currentJson.optDouble("temperature_2m"),
+            apparentTemperatureC = currentJson.optDouble("apparent_temperature"),
+            humidityPercent = currentJson.optInt("relative_humidity_2m"),
+            precipitationMm = currentJson.optDouble("precipitation"),
+            windSpeedKmh = currentJson.optDouble("wind_speed_10m"),
+            windDirectionDegrees = currentJson.optInt("wind_direction_10m"),
+            weatherCode = currentJson.optInt("weather_code"),
+            isDay = currentJson.optInt("is_day", 1) == 1
+        )
+
+        val dailyJson = root.optJSONObject("daily")
+        val daily = if (dailyJson == null) {
+            emptyList()
+        } else {
+            parseDaily(dailyJson)
+        }
+
+        val hourlyJson = root.optJSONObject("hourly")
+        val hourly = if (hourlyJson == null) {
+            emptyList()
+        } else {
+            parseHourly(hourlyJson, current.time)
+        }
+
+        return WeatherReport(
+            place = place,
+            current = current,
+            daily = daily,
+            timezone = root.optString("timezone", "auto"),
+            hourly = hourly
+        )
+    }
+
+    private fun parseHourly(hourly: JSONObject, currentTime: String): List<HourlyForecast> {
+        val times = hourly.optJSONArray("time") ?: return emptyList()
+        val codes = hourly.optJSONArray("weather_code")
+        val temperatures = hourly.optJSONArray("temperature_2m")
+        val probabilities = hourly.optJSONArray("precipitation_probability")
+        val days = hourly.optJSONArray("is_day")
+
+        val startIndex = (0 until times.length()).firstOrNull {
+            times.optString(it) >= currentTime
+        } ?: 0
+        val endIndex = minOf(startIndex + 24, times.length())
+
+        return buildList {
+            for (index in startIndex until endIndex) {
+                add(
+                    HourlyForecast(
+                        time = times.optString(index),
+                        temperatureC = temperatures.doubleValueAt(index, 0.0),
+                        weatherCode = codes.intValueAt(index, 0),
+                        precipitationProbabilityPercent = probabilities.intValueAt(index, 0),
+                        isDay = days.intValueAt(index, 1) == 1
+                    )
+                )
+            }
+        }
+    }
+
+    fun parseAirQuality(json: String): AirQuality {
+        val root = JSONObject(json)
+        val currentJson = root.optJSONObject("current")
+            ?: throw IllegalArgumentException("A resposta não contém a qualidade do ar")
+        return AirQuality(
+            europeanAqi = currentJson.optInt("european_aqi"),
+            usAqi = currentJson.optInt("us_aqi"),
+            pm25 = currentJson.optDouble("pm2_5"),
+            pm10 = currentJson.optDouble("pm10"),
+            ozone = currentJson.optDouble("ozone")
+        )
+    }
+
+    private fun parseDaily(daily: JSONObject): List<DailyForecast> {
+        val dates = daily.optJSONArray("time") ?: return emptyList()
+        val codes = daily.optJSONArray("weather_code")
+        val maximums = daily.optJSONArray("temperature_2m_max")
+        val minimums = daily.optJSONArray("temperature_2m_min")
+        val precipitation = daily.optJSONArray("precipitation_probability_max")
+        val sunrises = daily.optJSONArray("sunrise")
+        val sunsets = daily.optJSONArray("sunset")
+
+        return buildList {
+            for (index in 0 until dates.length()) {
+                add(
+                    DailyForecast(
+                        date = dates.optString(index),
+                        weatherCode = codes.intValueAt(index, 0),
+                        maxTemperatureC = maximums.doubleValueAt(index, 0.0),
+                        minTemperatureC = minimums.doubleValueAt(index, 0.0),
+                        precipitationProbabilityPercent = precipitation.intValueAt(index, 0),
+                        sunrise = sunrises?.optString(index, "") ?: "",
+                        sunset = sunsets?.optString(index, "") ?: ""
+                    )
+                )
+            }
+        }
+    }
+
+    private fun JSONArray?.intValueAt(index: Int, fallback: Int): Int {
+        if (this == null || index >= length()) return fallback
+        return optInt(index, fallback)
+    }
+
+    private fun JSONArray?.doubleValueAt(index: Int, fallback: Double): Double {
+        if (this == null || index >= length()) return fallback
+        return optDouble(index, fallback)
+    }
+}

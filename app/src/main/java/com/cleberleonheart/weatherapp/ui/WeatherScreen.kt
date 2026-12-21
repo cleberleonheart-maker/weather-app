@@ -1,0 +1,687 @@
+package com.cleberleonheart.weatherapp.ui
+
+import android.Manifest
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.FavoriteBorder
+import androidx.compose.material.icons.filled.LocationOn
+import androidx.compose.material.icons.filled.Place
+import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.Star
+import androidx.compose.material3.Button
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.lifecycle.viewmodel.compose.viewModel
+import com.cleberleonheart.weatherapp.data.AirQuality
+import com.cleberleonheart.weatherapp.data.DailyForecast
+import com.cleberleonheart.weatherapp.data.HourlyForecast
+import com.cleberleonheart.weatherapp.data.Place
+import com.cleberleonheart.weatherapp.data.WeatherReport
+import com.cleberleonheart.weatherapp.l10n.LocalStrings
+import com.cleberleonheart.weatherapp.l10n.Strings
+import com.cleberleonheart.weatherapp.settings.AppSettings
+import com.cleberleonheart.weatherapp.settings.ThemeMode
+import com.cleberleonheart.weatherapp.settings.WindUnit
+import com.cleberleonheart.weatherapp.ui.theme.HyperGlass
+import java.text.SimpleDateFormat
+import java.util.Locale
+import java.util.TimeZone
+import kotlin.math.roundToInt
+
+@Composable
+fun WeatherApp(viewModel: WeatherViewModel = viewModel()) {
+    val strings = LocalStrings.current
+    val uiState by viewModel.uiState.collectAsState()
+    val themeMode by AppSettings.themeMode.collectAsState()
+    var showSettings by remember { mutableStateOf(false) }
+
+    val locationPermissionLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestMultiplePermissions()
+    ) { granted ->
+        if (granted.values.any { it }) {
+            viewModel.onUseMyLocation()
+        }
+    }
+
+    val requestLocation: () -> Unit = {
+        if (viewModel.hasLocationPermission()) {
+            viewModel.onUseMyLocation()
+        } else {
+            locationPermissionLauncher.launch(
+                arrayOf(
+                    Manifest.permission.ACCESS_FINE_LOCATION,
+                    Manifest.permission.ACCESS_COARSE_LOCATION
+                )
+            )
+        }
+    }
+
+    val backgroundModifier = if (themeMode == ThemeMode.HYPERGLASS) {
+        Modifier.background(
+            Brush.verticalGradient(listOf(HyperGlass.BackgroundTop, HyperGlass.BackgroundBottom))
+        )
+    } else {
+        Modifier.background(MaterialTheme.colorScheme.background)
+    }
+
+    if (showSettings) {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .then(backgroundModifier)
+                .statusBarsPadding()
+        ) {
+            SettingsScreen(
+                onBack = { showSettings = false },
+                onUnitsChanged = { viewModel.onUnitsChanged() }
+            )
+        }
+        return
+    }
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .then(backgroundModifier)
+            .statusBarsPadding()
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(start = 20.dp, end = 8.dp, top = 16.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Column(Modifier.weight(1f)) {
+                Text(
+                    text = strings.appTitle,
+                    style = MaterialTheme.typography.headlineMedium,
+                    fontWeight = FontWeight.Bold
+                )
+                Text(
+                    text = strings.appSubtitle,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+            IconButton(onClick = { viewModel.onRefresh() }) {
+                Icon(Icons.Default.Refresh, contentDescription = strings.refresh)
+            }
+            IconButton(onClick = { showSettings = true }) {
+                Icon(Icons.Default.Settings, contentDescription = strings.openSettings)
+            }
+        }
+
+        Spacer(Modifier.height(12.dp))
+
+        OutlinedTextField(
+            value = uiState.query,
+            onValueChange = viewModel::onQueryChange,
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 20.dp),
+            placeholder = { Text(strings.searchPlaceholder) },
+            leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
+            singleLine = true,
+            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+            keyboardActions = KeyboardActions(onSearch = { viewModel.onSearch() })
+        )
+
+        Spacer(Modifier.height(12.dp))
+
+        if (uiState.showSearchResults) {
+            SearchResults(uiState, strings) { place -> viewModel.onPlaceSelected(place) }
+        } else {
+            when (val home = uiState.home) {
+                is HomeState.Empty -> EmptyHome(strings, requestLocation) { place ->
+                    viewModel.onPlaceSelected(place)
+                }
+                is HomeState.Loading -> CenteredLoading()
+                is HomeState.Error -> ErrorContent(home.message, strings.refresh) {
+                    viewModel.onRetry()
+                }
+                is HomeState.Ready -> WeatherContent(home.report, home.airQuality, viewModel)
+            }
+        }
+    }
+}
+
+@Composable
+private fun SearchResults(
+    uiState: WeatherUiState,
+    strings: Strings,
+    onSelect: (Place) -> Unit
+) {
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .verticalScroll(rememberScrollState())
+            .padding(horizontal = 20.dp)
+    ) {
+        Text(
+            text = strings.citiesFound,
+            style = MaterialTheme.typography.labelLarge,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+        Spacer(Modifier.height(8.dp))
+        if (uiState.isSearching) {
+            LinearProgressIndicator(Modifier.fillMaxWidth())
+        }
+        uiState.searchResults.forEach { place ->
+            Card(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(vertical = 4.dp)
+                    .clickable { onSelect(place) },
+                shape = RoundedCornerShape(18.dp),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+            ) {
+                Row(
+                    modifier = Modifier.padding(14.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(
+                        Icons.Default.Place,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.primary
+                    )
+                    Spacer(Modifier.width(12.dp))
+                    Column {
+                        Text(
+                            text = place.name,
+                            style = MaterialTheme.typography.bodyLarge,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                        if (place.regionLine.isNotBlank()) {
+                            Text(
+                                text = place.regionLine,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun EmptyHome(
+    strings: Strings,
+    requestLocation: () -> Unit,
+    onSelectFavorite: (Place) -> Unit
+) {
+    val favorites by AppSettings.favorites.collectAsState()
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .verticalScroll(rememberScrollState())
+            .padding(horizontal = 20.dp),
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        Spacer(Modifier.height(32.dp))
+        Text(
+            text = strings.seeWeatherAroundYou,
+            style = MaterialTheme.typography.titleLarge,
+            fontWeight = FontWeight.Bold,
+            textAlign = TextAlign.Center
+        )
+        Spacer(Modifier.height(8.dp))
+        Text(
+            text = strings.useLocationDescription,
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            textAlign = TextAlign.Center
+        )
+        Spacer(Modifier.height(20.dp))
+        Button(onClick = requestLocation) {
+            Icon(Icons.Default.LocationOn, contentDescription = null)
+            Spacer(Modifier.width(8.dp))
+            Text(strings.useMyLocation)
+        }
+        Spacer(Modifier.height(32.dp))
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                text = strings.favorites,
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.SemiBold
+            )
+        }
+        Spacer(Modifier.height(8.dp))
+        if (favorites.isEmpty()) {
+            Text(
+                text = strings.noFavorites,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        } else {
+            favorites.forEach { place ->
+                Card(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(vertical = 4.dp)
+                        .clickable { onSelectFavorite(place) },
+                    shape = RoundedCornerShape(18.dp),
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+                ) {
+                    Row(
+                        modifier = Modifier.padding(14.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(
+                            Icons.Default.Star,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.tertiary
+                        )
+                        Spacer(Modifier.width(12.dp))
+                        Column {
+                            Text(
+                                text = place.name,
+                                style = MaterialTheme.typography.bodyLarge,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                            if (place.regionLine.isNotBlank()) {
+                                Text(
+                                    text = place.regionLine,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        Spacer(Modifier.height(24.dp))
+    }
+}
+
+@Composable
+private fun CenteredLoading() {
+    Box(
+        modifier = Modifier.fillMaxSize(),
+        contentAlignment = Alignment.Center
+    ) {
+        CircularProgressIndicator()
+    }
+}
+
+@Composable
+private fun ErrorContent(message: String, retryLabel: String, onRetry: () -> Unit) {
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .padding(horizontal = 32.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center
+    ) {
+        Text(
+            text = message,
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            textAlign = TextAlign.Center
+        )
+        Spacer(Modifier.height(16.dp))
+        Button(onClick = onRetry) {
+            Text(retryLabel)
+        }
+    }
+}
+
+@Composable
+private fun WeatherContent(
+    report: WeatherReport,
+    airQuality: AirQuality?,
+    viewModel: WeatherViewModel
+) {
+    val strings = LocalStrings.current
+    val themeMode by AppSettings.themeMode.collectAsState()
+    val glass = themeMode == ThemeMode.HYPERGLASS
+    val current = report.current
+    val today = report.daily.firstOrNull()
+    val cardColors = if (glass) HyperGlass.GlassSurface else MaterialTheme.colorScheme.surface
+    val cardBorder = if (glass) BorderStroke(1.dp, HyperGlass.Rim) else null
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .verticalScroll(rememberScrollState())
+            .padding(horizontal = 20.dp)
+    ) {
+        Card(
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(28.dp),
+            border = cardBorder,
+            colors = CardDefaults.cardColors(containerColor = cardColors)
+        ) {
+            Column(Modifier.padding(20.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text(
+                            text = report.place.displayName.ifBlank { strings.myLocation },
+                            style = MaterialTheme.typography.headlineSmall,
+                            fontWeight = FontWeight.Bold
+                        )
+                        if (current.time.length >= 16) {
+                            Text(
+                                text = strings.updatedAt.format(current.time.substring(11, 16)),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
+                    val favorite = viewModel.isFavorite(report.place)
+                    IconButton(onClick = { viewModel.toggleFavorite(report.place) }) {
+                        Icon(
+                            imageVector = if (favorite) Icons.Default.Star else Icons.Default.FavoriteBorder,
+                            contentDescription = if (favorite) strings.removeFavorite else strings.addFavorite,
+                            tint = if (favorite) {
+                                MaterialTheme.colorScheme.tertiary
+                            } else {
+                                MaterialTheme.colorScheme.onSurfaceVariant
+                            }
+                        )
+                    }
+                }
+                Spacer(Modifier.height(8.dp))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        text = "${current.temperatureC.roundToInt()}°",
+                        fontSize = 56.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                    Spacer(Modifier.width(16.dp))
+                    WeatherIcon(
+                        code = current.weatherCode,
+                        isDay = current.isDay,
+                        modifier = Modifier.size(64.dp)
+                    )
+                    Spacer(Modifier.width(12.dp))
+                    Column {
+                        Text(
+                            text = strings.weather.forCode(current.weatherCode),
+                            style = MaterialTheme.typography.bodyLarge
+                        )
+                        Text(
+                            text = strings.feelsLike.format(current.apparentTemperatureC.roundToInt()),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+                Spacer(Modifier.height(20.dp))
+                val windLabel = if (AppSettings.windUnit.value == WindUnit.MPH) "mph" else "km/h"
+                val direction = strings.windDirections[
+                    (((current.windDirectionDegrees % 360) + 22.5).toInt() / 45) % 8
+                ]
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        HumidityGlyph()
+                        Spacer(Modifier.width(10.dp))
+                        Text("${strings.humidity}: ${current.humidityPercent}%", style = MaterialTheme.typography.bodyMedium)
+                        Spacer(Modifier.width(24.dp))
+                        WindGlyph()
+                        Spacer(Modifier.width(10.dp))
+                        Text(
+                            "${strings.wind}: ${current.windSpeedKmh.roundToInt()} $windLabel",
+                            style = MaterialTheme.typography.bodyMedium
+                        )
+                    }
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        RainGlyph()
+                        Spacer(Modifier.width(10.dp))
+                        Text(
+                            "${strings.rain}: ${String.format(strings.locale, "%.1f", current.precipitationMm)} mm",
+                            style = MaterialTheme.typography.bodyMedium
+                        )
+                        Spacer(Modifier.width(24.dp))
+                        CompassGlyph()
+                        Spacer(Modifier.width(10.dp))
+                        Text("${strings.direction}: $direction", style = MaterialTheme.typography.bodyMedium)
+                    }
+                    if (today != null && today.sunrise.length >= 16 && today.sunset.length >= 16) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            SunriseGlyph()
+                            Spacer(Modifier.width(10.dp))
+                            Text("${strings.sunrise}: ${today.sunrise.substring(11, 16)}", style = MaterialTheme.typography.bodyMedium)
+                            Spacer(Modifier.width(24.dp))
+                            SunsetGlyph()
+                            Spacer(Modifier.width(10.dp))
+                            Text("${strings.sunset}: ${today.sunset.substring(11, 16)}", style = MaterialTheme.typography.bodyMedium)
+                        }
+                    }
+                }
+            }
+        }
+
+        if (airQuality != null) {
+            Spacer(Modifier.height(16.dp))
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(24.dp),
+                border = cardBorder,
+                colors = CardDefaults.cardColors(containerColor = cardColors)
+            ) {
+                Column(Modifier.padding(20.dp)) {
+                    Text(
+                        text = strings.airQuality,
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.secondary
+                    )
+                    Spacer(Modifier.height(6.dp))
+                    Text(
+                        text = strings.airQualityDescriptions.forAqi(airQuality.europeanAqi),
+                        style = MaterialTheme.typography.bodyLarge
+                    )
+                    Text(
+                        text = strings.aqiIndices.format(airQuality.europeanAqi, airQuality.usAqi),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Spacer(Modifier.height(12.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(24.dp)) {
+                        AirDetail("PM2.5", airQuality.pm25, strings.locale)
+                        AirDetail("PM10", airQuality.pm10, strings.locale)
+                        AirDetail(strings.ozone, airQuality.ozone, strings.locale)
+                    }
+                    Spacer(Modifier.height(8.dp))
+                    Text(
+                        text = strings.concentrationsUnit,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
+        }
+
+        if (report.hourly.isNotEmpty()) {
+            Spacer(Modifier.height(20.dp))
+            Text(
+                text = strings.nextHours,
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.SemiBold
+            )
+            Spacer(Modifier.height(8.dp))
+            LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                items(report.hourly) { hour ->
+                    HourCard(hour, strings, cardColors, cardBorder)
+                }
+            }
+        }
+
+        if (report.daily.isNotEmpty()) {
+            Spacer(Modifier.height(20.dp))
+            Text(
+                text = strings.sevenDayForecast,
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.SemiBold
+            )
+            Spacer(Modifier.height(8.dp))
+            report.daily.forEach { day ->
+                DayRow(day, strings)
+            }
+        }
+        Spacer(Modifier.height(24.dp))
+    }
+}
+
+@Composable
+private fun AirDetail(label: String, value: Double, locale: Locale) {
+    Column {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+        Text(
+            text = String.format(locale, "%.1f", value),
+            style = MaterialTheme.typography.bodyMedium,
+            fontWeight = FontWeight.Medium
+        )
+    }
+}
+
+@Composable
+private fun HourCard(
+    hour: HourlyForecast,
+    strings: Strings,
+    containerColor: androidx.compose.ui.graphics.Color,
+    border: BorderStroke?
+) {
+    Card(
+        shape = RoundedCornerShape(20.dp),
+        border = border,
+        colors = CardDefaults.cardColors(containerColor = containerColor)
+    ) {
+        Column(
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            Text(
+                text = if (hour.time.length >= 16) hour.time.substring(11, 16) else hour.time,
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            Spacer(Modifier.height(4.dp))
+            WeatherIcon(
+                code = hour.weatherCode,
+                isDay = hour.isDay,
+                modifier = Modifier.size(28.dp)
+            )
+            Spacer(Modifier.height(4.dp))
+            Text(
+                text = "${hour.temperatureC.roundToInt()}°",
+                style = MaterialTheme.typography.bodyMedium,
+                fontWeight = FontWeight.Medium
+            )
+            if (hour.precipitationProbabilityPercent > 0) {
+                Text(
+                    text = strings.rainChance.format(hour.precipitationProbabilityPercent),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.primary
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun DayRow(day: DailyForecast, strings: Strings) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(
+            text = dayLabel(day.date, strings.locale),
+            style = MaterialTheme.typography.bodyMedium,
+            modifier = Modifier.width(76.dp)
+        )
+        WeatherIcon(code = day.weatherCode, modifier = Modifier.size(28.dp))
+        Spacer(Modifier.width(12.dp))
+        Text(
+            text = if (day.precipitationProbabilityPercent > 0) {
+                strings.rainChance.format(day.precipitationProbabilityPercent)
+            } else {
+                ""
+            },
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.primary,
+            modifier = Modifier.width(96.dp)
+        )
+        Text(
+            text = "${day.minTemperatureC.roundToInt()}°",
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.width(40.dp)
+        )
+        Text(
+            text = "${day.maxTemperatureC.roundToInt()}°",
+            style = MaterialTheme.typography.bodyMedium,
+            fontWeight = FontWeight.SemiBold
+        )
+    }
+}
+
+private fun dayLabel(date: String, locale: Locale): String {
+    return try {
+        val parser = SimpleDateFormat("yyyy-MM-dd", Locale.US).apply {
+            timeZone = TimeZone.getTimeZone("UTC")
+        }
+        val formatter = SimpleDateFormat("EEE", locale)
+        formatter.format(parser.parse(date)).replace(".", "").replaceFirstChar { it.uppercase(locale) }
+    } catch (e: Exception) {
+        date
+    }
+}
