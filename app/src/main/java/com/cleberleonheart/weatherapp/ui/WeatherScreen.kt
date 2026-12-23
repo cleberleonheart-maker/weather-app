@@ -1,6 +1,8 @@
 package com.cleberleonheart.weatherapp.ui
 
 import android.Manifest
+import android.content.Intent
+import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
@@ -26,6 +28,7 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.FavoriteBorder
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.KeyboardArrowUp
@@ -46,6 +49,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -56,6 +60,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
@@ -75,6 +80,8 @@ import com.cleberleonheart.weatherapp.settings.AppSettings
 import com.cleberleonheart.weatherapp.settings.ThemeMode
 import com.cleberleonheart.weatherapp.settings.WindUnit
 import com.cleberleonheart.weatherapp.ui.theme.HyperGlass
+import com.cleberleonheart.weatherapp.update.UpdateChecker
+import com.cleberleonheart.weatherapp.update.UpdateInfo
 import java.text.SimpleDateFormat
 import java.util.Locale
 import java.util.TimeZone
@@ -86,6 +93,16 @@ fun WeatherApp(viewModel: WeatherViewModel = viewModel()) {
     val uiState by viewModel.uiState.collectAsState()
     val themeMode by AppSettings.themeMode.collectAsState()
     var showSettings by remember { mutableStateOf(false) }
+
+    val context = LocalContext.current
+    var updateInfo by remember { mutableStateOf<UpdateInfo?>(null) }
+    var updateDismissed by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) {
+        if (AppSettings.shouldCheckForUpdate()) {
+            AppSettings.markUpdateChecked()
+            updateInfo = UpdateChecker.check()
+        }
+    }
 
     val locationPermissionLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestMultiplePermissions()
@@ -163,6 +180,24 @@ fun WeatherApp(viewModel: WeatherViewModel = viewModel()) {
             }
         }
 
+        val info = updateInfo
+        if (info != null && !updateDismissed && !AppSettings.isUpdateDismissed(info.latestVersion)) {
+            UpdateBanner(
+                info = info,
+                onDismiss = {
+                    updateDismissed = true
+                    AppSettings.dismissUpdate(info.latestVersion)
+                },
+                onOpen = {
+                    runCatching {
+                        context.startActivity(
+                            Intent(Intent.ACTION_VIEW, Uri.parse(info.downloadUrl))
+                        )
+                    }
+                }
+            )
+        }
+
         Spacer(Modifier.height(12.dp))
 
         OutlinedTextField(
@@ -192,6 +227,58 @@ fun WeatherApp(viewModel: WeatherViewModel = viewModel()) {
                     viewModel.onRetry()
                 }
                 is HomeState.Ready -> WeatherContent(home.report, home.airQuality, home.inmetAlerts, viewModel)
+            }
+        }
+    }
+}
+
+@Composable
+private fun UpdateBanner(
+    info: UpdateInfo,
+    onDismiss: () -> Unit,
+    onOpen: () -> Unit
+) {
+    val strings = LocalStrings.current
+    Card(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 20.dp, vertical = 4.dp),
+        shape = RoundedCornerShape(20.dp),
+        colors = CardDefaults.cardColors(
+            containerColor = MaterialTheme.colorScheme.primaryContainer
+        )
+    ) {
+        Row(
+            modifier = Modifier.padding(
+                start = 16.dp,
+                end = 4.dp,
+                top = 12.dp,
+                bottom = 12.dp
+            ),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Column(Modifier.weight(1f)) {
+                Text(
+                    text = strings.updateAvailable,
+                    style = MaterialTheme.typography.bodyLarge,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.onPrimaryContainer
+                )
+                Text(
+                    text = strings.updateVersion.format(info.latestVersion),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onPrimaryContainer
+                )
+            }
+            Button(onClick = onOpen) {
+                Text(strings.updateNow)
+            }
+            IconButton(onClick = onDismiss) {
+                Icon(
+                    Icons.Default.Close,
+                    contentDescription = strings.updateDismiss,
+                    tint = MaterialTheme.colorScheme.onPrimaryContainer
+                )
             }
         }
     }

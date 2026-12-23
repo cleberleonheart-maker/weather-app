@@ -11,9 +11,32 @@ android {
         applicationId = "com.cleberleonheart.weatherapp"
         minSdk = 24
         targetSdk = 34
-        versionCode = 1
-        versionName = "1.0.0"
+        versionCode = 2
+        versionName = "1.1.0"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+    }
+
+    signingConfigs {
+        val keystoreProps = rootProject.file("keystore.properties")
+        if (keystoreProps.exists()) {
+            val props = keystoreProps.readLines()
+                .mapNotNull { line ->
+                    val separator = line.indexOf('=')
+                    when {
+                        separator <= 0 -> null
+                        line.trimStart().startsWith("#") -> null
+                        else -> line.substring(0, separator).trim() to
+                            line.substring(separator + 1).trim()
+                    }
+                }
+                .toMap()
+            create("release") {
+                storeFile = rootProject.file(props["storeFile"] ?: "release.jks")
+                storePassword = props["storePassword"]
+                keyAlias = props["keyAlias"]
+                keyPassword = props["keyPassword"]
+            }
+        }
     }
 
     buildTypes {
@@ -23,6 +46,9 @@ android {
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"
             )
+            if (rootProject.file("keystore.properties").exists()) {
+                signingConfig = signingConfigs.getByName("release")
+            }
         }
     }
 
@@ -37,6 +63,7 @@ android {
 
     buildFeatures {
         compose = true
+        buildConfig = true
     }
 
     composeOptions {

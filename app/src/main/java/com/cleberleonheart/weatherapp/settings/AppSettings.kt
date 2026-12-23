@@ -50,6 +50,9 @@ object AppSettings {
     private const val KEY_LAST_HEAT_ALERT = "last_heat_alert_date"
     private const val KEY_LAST_COLD_ALERT = "last_cold_alert_date"
     private const val KEY_FAVORITES = "favorites"
+    private const val KEY_UPDATE_DISMISSED = "update_dismissed_version"
+    private const val KEY_UPDATE_LAST_CHECK = "update_last_check_at"
+    private const val UPDATE_CHECK_INTERVAL_MS = 12 * 60 * 60 * 1000L
 
     private lateinit var prefs: SharedPreferences
 
@@ -153,6 +156,22 @@ object AppSettings {
         if (prefs.getString(key, null) == today) return false
         prefs.edit().putString(key, today).apply()
         return true
+    }
+
+    fun shouldCheckForUpdate(): Boolean {
+        val last = prefs.getLong(KEY_UPDATE_LAST_CHECK, 0L)
+        return System.currentTimeMillis() - last >= UPDATE_CHECK_INTERVAL_MS
+    }
+
+    fun markUpdateChecked() {
+        prefs.edit().putLong(KEY_UPDATE_LAST_CHECK, System.currentTimeMillis()).apply()
+    }
+
+    fun isUpdateDismissed(version: String): Boolean =
+        prefs.getString(KEY_UPDATE_DISMISSED, null) == version
+
+    fun dismissUpdate(version: String) {
+        prefs.edit().putString(KEY_UPDATE_DISMISSED, version).apply()
     }
 
     fun isFavorite(place: Place): Boolean =
