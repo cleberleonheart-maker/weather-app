@@ -4,27 +4,33 @@ import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.cleberleonheart.weatherapp.data.AirQuality
+import com.cleberleonheart.weatherapp.data.InmetAlert
 import com.cleberleonheart.weatherapp.data.Place
 import com.cleberleonheart.weatherapp.data.WeatherRepository
 import com.cleberleonheart.weatherapp.data.WeatherReport
 import com.cleberleonheart.weatherapp.l10n.L10n
 import com.cleberleonheart.weatherapp.location.LocationProvider
-import com.cleberleonheart.weatherapp.notifications.WeatherNotifier
+import com.cleberleonheart.weatherapp.notifications.AlertsEvaluator
 import com.cleberleonheart.weatherapp.settings.AppSettings
 import com.cleberleonheart.weatherapp.settings.TempUnit
 import com.cleberleonheart.weatherapp.settings.WindUnit
+import com.cleberleonheart.weatherapp.widget.WeatherWidgetProvider
+import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
-import kotlin.math.roundToInt
 
 sealed interface HomeState {
     data object Empty : HomeState
     data object Loading : HomeState
     data class Error(val message: String) : HomeState
-    data class Ready(val report: WeatherReport, val airQuality: AirQuality?) : HomeState
+    data class Ready(
+        val report: WeatherReport,
+        val airQuality: AirQuality?,
+        val inmetAlerts: List<InmetAlert> = emptyList()
+    ) : HomeState
 }
 
 data class WeatherUiState(
@@ -45,7 +51,15 @@ class WeatherViewModel(app: Application) : AndroidViewModel(app) {
     val uiState: StateFlow<WeatherUiState> = _uiState.asStateFlow()
 
     init {
-        repository.lastPlace()?.let { loadPlace(it) }
+        val cached = repository.cachedReport()
+        if (cached != null) {
+            _uiState.update {
+                it.copy(home = HomeState.Ready(cached.report, cached.airQuality))
+            }
+        }
+        repository.lastPlace()?.let { place ->
+            loadPlace(place, silent = cached != null)
+        }
     }
 
     fun hasLocationPermission(): Boolean = locationProvider.hasPermission()
@@ -66,7 +80,12 @@ class WeatherViewModel(app: Application) : AndroidViewModel(app) {
                 }
             } catch (e: Exception) {
                 _uiState.update {
-                    it.copy(isSearching = false, home = HomeState.Error(strings().connectionError))
+                    it.copy(
+                        isSearching = false,
+                        showSearchResults = false,
+                        searchResults = emptyList(),
+                        home = HomeState.Error(strings().connectionError)
+                    )
                 }
             }
         }
@@ -126,11 +145,14 @@ class WeatherViewModel(app: Application) : AndroidViewModel(app) {
 
     fun isFavorite(place: Place): Boolean = AppSettings.isFavorite(place)
 
-    private fun loadPlace(place: Place) {
+    private fun loadPlace(place: Place, silent: Boolean = false) {
         lastPlace = place
         viewModelScope.launch {
-            _uiState.update { it.copy(home = HomeState.Loading, showSearchResults = false) }
+            if (!silent) {
+                _uiState.update { it.copy(home = HomeState.Loading, showSearchResults = false) }
+            }
             try {
+                val inmetDeferred = async { repository.loadInmetAlerts() }
                 val temperatureUnit = when (AppSettings.tempUnit.value) {
                     TempUnit.CELSIUS -> "celsius"
                     TempUnit.FAHRENHEIT -> "fahrenheit"
@@ -141,44 +163,20 @@ class WeatherViewModel(app: Application) : AndroidViewModel(app) {
                 }
                 val report = repository.loadReport(place, temperatureUnit, windSpeedUnit)
                 val airQuality = repository.loadAirQuality(place)
+                val inmetAlerts = inmetDeferred.await()
+                    .filter { it.covers(place.latitude, place.longitude) }
                 repository.saveLastPlace(place)
-                _uiState.update { it.copy(home = HomeState.Ready(report, airQuality)) }
-                checkAlerts(report)
+                repository.saveCachedReport(report, airQuality)
+                runCatching { WeatherWidgetProvider.updateAll(getApplication()) }
+                _uiState.update {
+                    it.copy(home = HomeState.Ready(report, airQuality, inmetAlerts))
+                }
+                AlertsEvaluator.evaluate(getApplication(), report, inmetAlerts)
             } catch (e: Exception) {
-                _uiState.update { it.copy(home = HomeState.Error(strings().connectionError)) }
-            }
-        }
-    }
-
-    private fun checkAlerts(report: WeatherReport) {
-        val today = report.daily.firstOrNull() ?: return
-        val context = getApplication<Application>()
-        val strings = strings()
-        val placeName = report.place.displayName.ifBlank { strings.myLocation }
-        if (AppSettings.rainAlerts.value && today.precipitationProbabilityPercent >= 60) {
-            WeatherNotifier.notify(
-                context,
-                strings.rainAlertTitle,
-                strings.rainAlertMessage.format(today.precipitationProbabilityPercent, placeName)
-            )
-        }
-        if (AppSettings.tempAlerts.value) {
-            val fahrenheit = AppSettings.tempUnit.value == TempUnit.FAHRENHEIT
-            val hotThreshold = if (fahrenheit) 95.0 else 35.0
-            val coldThreshold = if (fahrenheit) 41.0 else 5.0
-            if (today.maxTemperatureC >= hotThreshold) {
-                WeatherNotifier.notify(
-                    context,
-                    strings.extremeHeatTitle,
-                    strings.extremeHeatMessage.format(today.maxTemperatureC.roundToInt(), placeName)
-                )
-            }
-            if (today.minTemperatureC <= coldThreshold) {
-                WeatherNotifier.notify(
-                    context,
-                    strings.extremeColdTitle,
-                    strings.extremeColdMessage.format(today.minTemperatureC.roundToInt(), placeName)
-                )
+                val keepCached = silent && _uiState.value.home is HomeState.Ready
+                if (!keepCached) {
+                    _uiState.update { it.copy(home = HomeState.Error(strings().connectionError)) }
+                }
             }
         }
     }

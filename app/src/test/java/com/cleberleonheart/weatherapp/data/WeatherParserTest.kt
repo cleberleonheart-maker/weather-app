@@ -169,4 +169,38 @@ class WeatherParserTest {
         assertEquals("Good quality", L10n.strings(AppLanguage.EN).airQualityDescriptions.forAqi(20))
         assertEquals("Calidad muy mala", L10n.strings(AppLanguage.ES).airQualityDescriptions.forAqi(150))
     }
+
+    @Test
+    fun parsePlacesSkipsBlankNamesAndMissingResults() {
+        val withBlank = """
+            {
+              "results": [
+                { "name": "   " }
+              ]
+            }
+        """.trimIndent()
+        assertTrue(WeatherParser.parsePlaces(withBlank).isEmpty())
+
+        assertTrue(WeatherParser.parsePlaces("{}").isEmpty())
+    }
+
+    @Test
+    fun parseReportWithoutCurrentThrows() {
+        try {
+            WeatherParser.parseReport("{}", Place(1, "X", "", "", 0.0, 0.0))
+            throw AssertionError("expected IllegalArgumentException")
+        } catch (expected: IllegalArgumentException) {
+            assertTrue(expected.message!!.isNotBlank())
+        }
+    }
+
+    @Test
+    fun parseAirQualityWithoutCurrentThrows() {
+        try {
+            WeatherParser.parseAirQuality("{}")
+            throw AssertionError("expected IllegalArgumentException")
+        } catch (expected: IllegalArgumentException) {
+            assertTrue(expected.message!!.isNotBlank())
+        }
+    }
 }

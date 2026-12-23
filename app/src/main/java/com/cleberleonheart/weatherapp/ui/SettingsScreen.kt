@@ -58,6 +58,7 @@ fun SettingsScreen(
     val language by AppSettings.language.collectAsState()
     val rainAlerts by AppSettings.rainAlerts.collectAsState()
     val tempAlerts by AppSettings.tempAlerts.collectAsState()
+    val inmetAlerts by AppSettings.inmetAlerts.collectAsState()
     val favorites by AppSettings.favorites.collectAsState()
 
     val notificationPermissionLauncher = rememberLauncherForActivityResult(
@@ -189,6 +190,19 @@ fun SettingsScreen(
                     subtitle = strings.extremeTempAlertsDesc,
                     checked = tempAlerts,
                     onCheckedChange = { AppSettings.setTempAlerts(it) }
+                )
+                ToggleRow(
+                    title = strings.inmet.settingTitle,
+                    subtitle = strings.inmet.settingDescription,
+                    checked = inmetAlerts,
+                    onCheckedChange = { enabled ->
+                        AppSettings.setInmetAlerts(enabled)
+                        if (enabled && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                            notificationPermissionLauncher.launch(
+                                Manifest.permission.POST_NOTIFICATIONS
+                            )
+                        }
+                    }
                 )
                 Spacer(Modifier.height(6.dp))
                 Text(

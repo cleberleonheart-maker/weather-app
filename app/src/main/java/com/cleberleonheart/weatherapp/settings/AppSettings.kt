@@ -2,6 +2,7 @@ package com.cleberleonheart.weatherapp.settings
 
 import android.content.Context
 import android.content.SharedPreferences
+import com.cleberleonheart.weatherapp.data.InmetAlert
 import com.cleberleonheart.weatherapp.data.Place
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -13,6 +14,8 @@ enum class ThemeMode { SYSTEM, LIGHT, DARK, HYPERGLASS }
 enum class TempUnit { CELSIUS, FAHRENHEIT }
 
 enum class WindUnit { KMH, MPH }
+
+enum class DailyAlert { RAIN, HEAT, COLD }
 
 enum class AppLanguage {
     PT, EN, ES;
@@ -41,6 +44,11 @@ object AppSettings {
     private const val KEY_LANGUAGE = "language"
     private const val KEY_RAIN_ALERTS = "rain_alerts"
     private const val KEY_TEMP_ALERTS = "temp_alerts"
+    private const val KEY_INMET_ALERTS = "inmet_alerts"
+    private const val KEY_INMET_NOTIFIED = "inmet_notified"
+    private const val KEY_LAST_RAIN_ALERT = "last_rain_alert_date"
+    private const val KEY_LAST_HEAT_ALERT = "last_heat_alert_date"
+    private const val KEY_LAST_COLD_ALERT = "last_cold_alert_date"
     private const val KEY_FAVORITES = "favorites"
 
     private lateinit var prefs: SharedPreferences
@@ -63,6 +71,9 @@ object AppSettings {
     private val _tempAlerts = MutableStateFlow(true)
     val tempAlerts: StateFlow<Boolean> = _tempAlerts.asStateFlow()
 
+    private val _inmetAlerts = MutableStateFlow(true)
+    val inmetAlerts: StateFlow<Boolean> = _inmetAlerts.asStateFlow()
+
     private val _favorites = MutableStateFlow<List<Place>>(emptyList())
     val favorites: StateFlow<List<Place>> = _favorites.asStateFlow()
 
@@ -77,6 +88,7 @@ object AppSettings {
         _language.value = enumOrDefault(stored.getString(KEY_LANGUAGE, null), AppLanguage.PT)
         _rainAlerts.value = stored.getBoolean(KEY_RAIN_ALERTS, true)
         _tempAlerts.value = stored.getBoolean(KEY_TEMP_ALERTS, true)
+        _inmetAlerts.value = stored.getBoolean(KEY_INMET_ALERTS, true)
         _favorites.value = deserializeFavorites(
             stored.getStringSet(KEY_FAVORITES, emptySet()).orEmpty()
         )
@@ -110,6 +122,37 @@ object AppSettings {
     fun setTempAlerts(enabled: Boolean) {
         _tempAlerts.value = enabled
         prefs.edit().putBoolean(KEY_TEMP_ALERTS, enabled).apply()
+    }
+
+    fun setInmetAlerts(enabled: Boolean) {
+        _inmetAlerts.value = enabled
+        prefs.edit().putBoolean(KEY_INMET_ALERTS, enabled).apply()
+    }
+
+    fun isInmetNotified(alert: InmetAlert): Boolean {
+        val key = "${alert.id}:${alert.sequence}"
+        return prefs.getStringSet(KEY_INMET_NOTIFIED, emptySet()).orEmpty().contains(key)
+    }
+
+    fun markInmetNotified(alerts: List<InmetAlert>, activeKeys: Set<String>) {
+        val keys = linkedSetOf<String>()
+        alerts.forEach { keys.add("${it.id}:${it.sequence}") }
+        keys.addAll(activeKeys)
+        val trimmed = keys.toList().take(100).toSet()
+        prefs.edit().putStringSet(KEY_INMET_NOTIFIED, trimmed).apply()
+    }
+
+    fun shouldNotifyDaily(alert: DailyAlert): Boolean {
+        val key = when (alert) {
+            DailyAlert.RAIN -> KEY_LAST_RAIN_ALERT
+            DailyAlert.HEAT -> KEY_LAST_HEAT_ALERT
+            DailyAlert.COLD -> KEY_LAST_COLD_ALERT
+        }
+        val today = java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US)
+            .format(java.util.Date())
+        if (prefs.getString(key, null) == today) return false
+        prefs.edit().putString(key, today).apply()
+        return true
     }
 
     fun isFavorite(place: Place): Boolean =

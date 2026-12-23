@@ -10,7 +10,8 @@ import java.net.URLEncoder
 class WeatherApi(
     private val geocodingBaseUrl: String = "https://geocoding-api.open-meteo.com/v1/search",
     private val forecastBaseUrl: String = "https://api.open-meteo.com/v1/forecast",
-    private val airQualityBaseUrl: String = "https://air-quality-api.open-meteo.com/v1/air-quality"
+    private val airQualityBaseUrl: String = "https://air-quality-api.open-meteo.com/v1/air-quality",
+    private val inmetAlertsUrl: String = "https://apiprevmet3.inmet.gov.br/avisos/ativos"
 ) {
 
     suspend fun searchPlaces(query: String, language: String = "pt"): List<Place> =
@@ -48,6 +49,10 @@ class WeatherApi(
         WeatherParser.parseAirQuality(request(url))
     }
 
+    suspend fun getInmetAlerts(): List<InmetAlert> = withContext(Dispatchers.IO) {
+        InmetParser.parse(request(inmetAlertsUrl))
+    }
+
     private fun request(url: String): String {
         val connection = (URL(url).openConnection() as HttpURLConnection).apply {
             requestMethod = "GET"
@@ -63,13 +68,13 @@ class WeatherApi(
             val stream = if (status in 200..299) connection.inputStream else connection.errorStream
             val body = stream?.bufferedReader()?.use { it.readText() }.orEmpty()
             if (status !in 200..299) {
-                throw IOException("O serviço de clima respondeu com o código $status")
+                throw IOException("Weather service responded with status $status")
             }
             body
         } catch (error: IOException) {
             throw error
         } catch (error: Exception) {
-            throw IOException("Não foi possível acessar o serviço de clima", error)
+            throw IOException("Could not access the weather service", error)
         } finally {
             connection.disconnect()
         }

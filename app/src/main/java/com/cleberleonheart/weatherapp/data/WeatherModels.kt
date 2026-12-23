@@ -71,3 +71,87 @@ data class WeatherReport(
     val timezone: String,
     val hourly: List<HourlyForecast> = emptyList()
 )
+
+enum class InmetSeverity {
+    NONE,
+    PERIGO_POTENCIAL,
+    PERIGO,
+    GRANDE_PERIGO;
+
+    val rank: Int
+        get() = when (this) {
+            NONE -> 0
+            PERIGO_POTENCIAL -> 1
+            PERIGO -> 2
+            GRANDE_PERIGO -> 3
+        }
+
+    companion object {
+        fun fromText(text: String): InmetSeverity {
+            val normalized = text.trim().lowercase()
+            return when {
+                normalized.contains("grande perigo") -> GRANDE_PERIGO
+                normalized.contains("perigo potencial") -> PERIGO_POTENCIAL
+                normalized.contains("perigo") -> PERIGO
+                else -> NONE
+            }
+        }
+    }
+}
+
+data class InmetAlert(
+    val id: Long,
+    val sequence: Int,
+    val event: String,
+    val severity: InmetSeverity,
+    val colorHex: String,
+    val start: String,
+    val end: String,
+    val risks: List<String>,
+    val instructions: List<String>,
+    val states: List<String>,
+    val municipalities: List<String>,
+    val rings: List<InmetRing>
+) {
+    fun covers(latitude: Double, longitude: Double): Boolean {
+        if (rings.isEmpty()) return false
+        var insideOutline = false
+        var insideHole = false
+        for (ring in rings) {
+            if (ring.points.size < 3) continue
+            if (pointInRing(longitude, latitude, ring.points)) {
+                if (ring.isHole) {
+                    insideHole = true
+                } else {
+                    insideOutline = true
+                }
+            }
+        }
+        return insideOutline && !insideHole
+    }
+
+    companion object {
+        fun pointInRing(x: Double, y: Double, points: List<DoubleArray>): Boolean {
+            var inside = false
+            var j = points.size - 1
+            for (i in points.indices) {
+                val xi = points[i][0]
+                val yi = points[i][1]
+                val xj = points[j][0]
+                val yj = points[j][1]
+                if ((yi > y) != (yj > y) &&
+                    x < (xj - xi) * (y - yi) / (yj - yi) + xi
+                ) {
+                    inside = !inside
+                }
+                j = i
+            }
+            return inside
+        }
+    }
+}
+
+data class InmetRing(
+    val points: List<DoubleArray>,
+    val isHole: Boolean
+)

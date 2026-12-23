@@ -27,6 +27,8 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.FavoriteBorder
+import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.LocationOn
 import androidx.compose.material.icons.filled.Place
 import androidx.compose.material.icons.filled.Refresh
@@ -51,16 +53,20 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.cleberleonheart.weatherapp.data.AirQuality
 import com.cleberleonheart.weatherapp.data.DailyForecast
 import com.cleberleonheart.weatherapp.data.HourlyForecast
+import com.cleberleonheart.weatherapp.data.InmetAlert
 import com.cleberleonheart.weatherapp.data.Place
 import com.cleberleonheart.weatherapp.data.WeatherReport
 import com.cleberleonheart.weatherapp.l10n.LocalStrings
@@ -185,7 +191,7 @@ fun WeatherApp(viewModel: WeatherViewModel = viewModel()) {
                 is HomeState.Error -> ErrorContent(home.message, strings.refresh) {
                     viewModel.onRetry()
                 }
-                is HomeState.Ready -> WeatherContent(home.report, home.airQuality, viewModel)
+                is HomeState.Ready -> WeatherContent(home.report, home.airQuality, home.inmetAlerts, viewModel)
             }
         }
     }
@@ -211,6 +217,13 @@ private fun SearchResults(
         Spacer(Modifier.height(8.dp))
         if (uiState.isSearching) {
             LinearProgressIndicator(Modifier.fillMaxWidth())
+        }
+        if (!uiState.isSearching && uiState.searchResults.isEmpty()) {
+            Text(
+                text = strings.noResults,
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
         }
         uiState.searchResults.forEach { place ->
             Card(
@@ -381,6 +394,7 @@ private fun ErrorContent(message: String, retryLabel: String, onRetry: () -> Uni
 private fun WeatherContent(
     report: WeatherReport,
     airQuality: AirQuality?,
+    inmetAlerts: List<InmetAlert>,
     viewModel: WeatherViewModel
 ) {
     val strings = LocalStrings.current
@@ -501,6 +515,11 @@ private fun WeatherContent(
                     }
                 }
             }
+        }
+
+        if (inmetAlerts.isNotEmpty()) {
+            Spacer(Modifier.height(16.dp))
+            InmetAlertsCard(inmetAlerts, cardColors, cardBorder)
         }
 
         if (airQuality != null) {
@@ -680,8 +699,137 @@ private fun dayLabel(date: String, locale: Locale): String {
             timeZone = TimeZone.getTimeZone("UTC")
         }
         val formatter = SimpleDateFormat("EEE", locale)
-        formatter.format(parser.parse(date)).replace(".", "").replaceFirstChar { it.uppercase(locale) }
+        val parsed = parser.parse(date) ?: return date
+        formatter.format(parsed).replace(".", "").replaceFirstChar { it.uppercase(locale) }
     } catch (e: Exception) {
         date
     }
 }
+
+@Composable
+private fun InmetAlertsCard(
+    alerts: List<InmetAlert>,
+    containerColor: Color,
+    border: BorderStroke?
+) {
+    val strings = LocalStrings.current
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(24.dp),
+        border = border,
+        colors = CardDefaults.cardColors(containerColor = containerColor)
+    ) {
+        Column(Modifier.padding(20.dp)) {
+            Text(
+                text = strings.inmet.alertTitle,
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.secondary
+            )
+            alerts.forEachIndexed { index, alert ->
+                if (index > 0) Spacer(Modifier.height(14.dp))
+                InmetAlertRow(alert, strings)
+            }
+            Spacer(Modifier.height(12.dp))
+            Text(
+                text = strings.inmet.source,
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+    }
+}
+
+@Composable
+private fun InmetAlertRow(alert: InmetAlert, strings: Strings) {
+    var expanded by remember(alert.id, alert.sequence) { mutableStateOf(false) }
+    val accent = parseAlertColor(alert.colorHex) ?: MaterialTheme.colorScheme.error
+    Column {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Box(
+                Modifier
+                    .size(width = 4.dp, height = 44.dp)
+                    .clip(RoundedCornerShape(2.dp))
+                    .background(accent)
+            )
+            Spacer(Modifier.width(12.dp))
+            Column(Modifier.weight(1f)) {
+                Text(
+                    text = strings.inmet.eventName(alert.event),
+                    style = MaterialTheme.typography.bodyLarge,
+                    fontWeight = FontWeight.SemiBold
+                )
+                Text(
+                    text = "${strings.inmet.severityName(alert.severity)} · ${alert.start} → ${alert.end}",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                alert.risks.firstOrNull()?.let { risk ->
+                    if (!expanded) {
+                        Spacer(Modifier.height(2.dp))
+                        Text(
+                            text = risk,
+                            style = MaterialTheme.typography.bodySmall,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+            }
+            IconButton(onClick = { expanded = !expanded }) {
+                Icon(
+                    imageVector = if (expanded) {
+                        Icons.Default.KeyboardArrowUp
+                    } else {
+                        Icons.Default.KeyboardArrowDown
+                    },
+                    contentDescription = if (expanded) {
+                        strings.close
+                    } else {
+                        strings.inmet.instructions
+                    },
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+        }
+        if (expanded) {
+            Column(Modifier.padding(start = 16.dp, top = 8.dp)) {
+                alert.risks.forEach { risk ->
+                    Text(
+                        text = "• $risk",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Spacer(Modifier.height(4.dp))
+                }
+                if (alert.instructions.isNotEmpty()) {
+                    Spacer(Modifier.height(4.dp))
+                    Text(
+                        text = strings.inmet.instructions,
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                    Spacer(Modifier.height(4.dp))
+                    alert.instructions.forEach { instruction ->
+                        Text(
+                            text = "• $instruction",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        Spacer(Modifier.height(4.dp))
+                    }
+                }
+            }
+        }
+    }
+}
+
+private fun parseAlertColor(hex: String): Color? = runCatching {
+    val clean = hex.trim().removePrefix("#")
+    if (clean.length == 6) {
+        Color(0xFF000000.toInt() or clean.toLong(16).toInt())
+    } else {
+        null
+    }
+}.getOrNull()

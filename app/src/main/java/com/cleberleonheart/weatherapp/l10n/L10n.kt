@@ -1,7 +1,9 @@
 package com.cleberleonheart.weatherapp.l10n
 
 import androidx.compose.runtime.staticCompositionLocalOf
+import com.cleberleonheart.weatherapp.data.InmetSeverity
 import com.cleberleonheart.weatherapp.settings.AppLanguage
+import java.text.Normalizer
 import java.util.Locale
 
 data class WeatherStrings(
@@ -58,6 +60,47 @@ data class AirQualityStrings(
     }
 }
 
+data class InmetStrings(
+    val channelName: String,
+    val alertTitle: String,
+    val alertBody: String,
+    val instructions: String,
+    val source: String,
+    val settingTitle: String,
+    val settingDescription: String,
+    val potential: String,
+    val danger: String,
+    val greatDanger: String,
+    val unknownSeverity: String,
+    val cyclone: String,
+    val thunderstorm: String,
+    val heavyRain: String,
+    val strongWind: String,
+    val hail: String,
+    val lowHumidity: String
+) {
+    fun severityName(severity: InmetSeverity): String = when (severity) {
+        InmetSeverity.PERIGO_POTENCIAL -> potential
+        InmetSeverity.PERIGO -> danger
+        InmetSeverity.GRANDE_PERIGO -> greatDanger
+        else -> unknownSeverity
+    }
+
+    fun eventName(event: String): String {
+        val key = Normalizer.normalize(event.trim().lowercase(), Normalizer.Form.NFD)
+            .replace(Regex("\\p{Mn}+"), "")
+        return when {
+            key.contains("ciclone") || key.contains("furacao") -> cyclone
+            key.contains("tempestade") || key.contains("temporal") -> thunderstorm
+            key.contains("chuva") -> heavyRain
+            key.contains("vendaval") || key.contains("vento") -> strongWind
+            key.contains("granizo") -> hail
+            key.contains("umidade") -> lowHumidity
+            else -> event
+        }
+    }
+}
+
 data class Strings(
     val locale: Locale,
     val appTitle: String,
@@ -68,6 +111,7 @@ data class Strings(
     val searchCity: String,
     val searchPlaceholder: String,
     val citiesFound: String,
+    val noResults: String,
     val favorites: String,
     val seeWeatherAroundYou: String,
     val useLocationDescription: String,
@@ -128,7 +172,8 @@ data class Strings(
     val language: String,
     val windDirections: List<String>,
     val weather: WeatherStrings,
-    val airQualityDescriptions: AirQualityStrings
+    val airQualityDescriptions: AirQualityStrings,
+    val inmet: InmetStrings
 )
 
 val LocalStrings = staticCompositionLocalOf { L10n.strings(AppLanguage.PT) }
@@ -151,6 +196,7 @@ object L10n {
         searchCity = "Buscar cidade",
         searchPlaceholder = "Ex.: São Paulo",
         citiesFound = "Cidades encontradas",
+        noResults = "Nenhuma cidade encontrada para a sua busca.",
         favorites = "Favoritas",
         seeWeatherAroundYou = "Veja o clima ao seu redor",
         useLocationDescription = "Use a localização do dispositivo para obter a previsão automaticamente.",
@@ -234,6 +280,25 @@ object L10n {
             regular = "Qualidade regular",
             weak = "Qualidade fraca",
             veryPoor = "Qualidade muito ruim"
+        ),
+        inmet = InmetStrings(
+            channelName = "Alertas do INMET",
+            alertTitle = "Avisos do INMET",
+            alertBody = "Há um aviso meteorológico ativo para esta localização.",
+            instructions = "Instruções",
+            source = "Fonte: INMET — Aviso Meteorológico",
+            settingTitle = "Avisos do INMET",
+            settingDescription = "Avisa sobre temporais, chuvas intensas, vendavais, granizo e ciclones na sua localização",
+            potential = "Perigo Potencial",
+            danger = "Perigo",
+            greatDanger = "Grande Perigo",
+            unknownSeverity = "Severidade desconhecida",
+            cyclone = "Ciclone",
+            thunderstorm = "Tempestade",
+            heavyRain = "Chuva intensa",
+            strongWind = "Vendaval",
+            hail = "Granizo",
+            lowHumidity = "Baixa umidade"
         )
     )
 
@@ -247,6 +312,7 @@ object L10n {
         searchCity = "Search city",
         searchPlaceholder = "e.g. São Paulo",
         citiesFound = "Cities found",
+        noResults = "No cities found for your search.",
         favorites = "Favorites",
         seeWeatherAroundYou = "See the weather around you",
         useLocationDescription = "Use device location to get the forecast automatically.",
@@ -330,6 +396,25 @@ object L10n {
             regular = "Moderate quality",
             weak = "Poor quality",
             veryPoor = "Very poor quality"
+        ),
+        inmet = InmetStrings(
+            channelName = "INMET alerts",
+            alertTitle = "INMET warnings",
+            alertBody = "There is an active weather warning for this location.",
+            instructions = "Instructions",
+            source = "Source: INMET — Weather Warning",
+            settingTitle = "INMET warnings",
+            settingDescription = "Alerts about storms, heavy rain, strong winds, hail and cyclones in your area",
+            potential = "Danger Potential",
+            danger = "Danger",
+            greatDanger = "Great Danger",
+            unknownSeverity = "Unknown severity",
+            cyclone = "Cyclone",
+            thunderstorm = "Thunderstorm",
+            heavyRain = "Heavy rain",
+            strongWind = "Strong wind",
+            hail = "Hail",
+            lowHumidity = "Low humidity"
         )
     )
 
@@ -343,6 +428,7 @@ object L10n {
         searchCity = "Buscar ciudad",
         searchPlaceholder = "Ej.: São Paulo",
         citiesFound = "Ciudades encontradas",
+        noResults = "No se encontraron ciudades para tu búsqueda.",
         favorites = "Favoritas",
         seeWeatherAroundYou = "Ve el clima a tu alrededor",
         useLocationDescription = "Usa la ubicación del dispositivo para obtener el pronóstico automáticamente.",
@@ -426,6 +512,25 @@ object L10n {
             regular = "Calidad regular",
             weak = "Calidad débil",
             veryPoor = "Calidad muy mala"
+        ),
+        inmet = InmetStrings(
+            channelName = "Alertas del INMET",
+            alertTitle = "Avisos del INMET",
+            alertBody = "Hay un aviso meteorológico activo para esta ubicación.",
+            instructions = "Instrucciones",
+            source = "Fuente: INMET — Aviso Meteorológico",
+            settingTitle = "Avisos del INMET",
+            settingDescription = "Avisa sobre tormentas, lluvias intensas, vendavales, granizo y ciclones en tu ubicación",
+            potential = "Peligro Potencial",
+            danger = "Peligro",
+            greatDanger = "Gran Peligro",
+            unknownSeverity = "Severidad desconocida",
+            cyclone = "Ciclón",
+            thunderstorm = "Tormenta",
+            heavyRain = "Lluvia intensa",
+            strongWind = "Vendaval",
+            hail = "Granizo",
+            lowHumidity = "Baja humedad"
         )
     )
 }

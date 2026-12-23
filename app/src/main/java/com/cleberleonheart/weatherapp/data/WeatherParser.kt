@@ -29,7 +29,7 @@ object WeatherParser {
     fun parseReport(json: String, place: Place): WeatherReport {
         val root = JSONObject(json)
         val currentJson = root.optJSONObject("current")
-            ?: throw IllegalArgumentException("A resposta não contém as condições atuais")
+            ?: throw IllegalArgumentException("Response does not contain current conditions")
         val current = CurrentWeather(
             time = currentJson.optString("time"),
             temperatureC = currentJson.optDouble("temperature_2m"),
@@ -95,7 +95,7 @@ object WeatherParser {
     fun parseAirQuality(json: String): AirQuality {
         val root = JSONObject(json)
         val currentJson = root.optJSONObject("current")
-            ?: throw IllegalArgumentException("A resposta não contém a qualidade do ar")
+            ?: throw IllegalArgumentException("Response does not contain air quality")
         return AirQuality(
             europeanAqi = currentJson.optInt("european_aqi"),
             usAqi = currentJson.optInt("us_aqi"),

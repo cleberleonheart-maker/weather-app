@@ -11,11 +11,13 @@ import com.cleberleonheart.weatherapp.l10n.L10n
 import com.cleberleonheart.weatherapp.settings.AppSettings
 import com.cleberleonheart.weatherapp.ui.WeatherApp
 import com.cleberleonheart.weatherapp.ui.theme.WeatherAppTheme
+import com.cleberleonheart.weatherapp.work.AlertsScheduler
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         AppSettings.init(this)
+        AlertsScheduler.schedulePeriodicCheck(this)
         setContent {
             val themeMode by AppSettings.themeMode.collectAsState()
             val language by AppSettings.language.collectAsState()

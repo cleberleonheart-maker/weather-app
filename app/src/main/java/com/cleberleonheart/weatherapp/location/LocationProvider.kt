@@ -24,7 +24,8 @@ class LocationProvider(private val context: Context) {
         for (provider in providers) {
             try {
                 val location = manager.getLastKnownLocation(provider)
-                if (location != null && (best == null || location.time > best!!.time)) {
+                val current = best
+                if (location != null && (current == null || location.time > current.time)) {
                     best = location
                 }
             } catch (e: SecurityException) {
