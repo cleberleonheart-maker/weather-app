@@ -191,6 +191,11 @@ object AppSettings {
         persistFavorites()
     }
 
+    fun clearFavorites() {
+        _favorites.value = emptyList()
+        persistFavorites()
+    }
+
     private fun persistFavorites() {
         val serialized = _favorites.value.map {
             "${it.name}~${it.admin}~${it.country}~${it.latitude}~${it.longitude}"

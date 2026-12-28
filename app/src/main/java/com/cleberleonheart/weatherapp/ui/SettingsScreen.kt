@@ -23,6 +23,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowBack
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
@@ -38,6 +39,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.cleberleonheart.weatherapp.BuildConfig
 import com.cleberleonheart.weatherapp.l10n.LocalStrings
 import com.cleberleonheart.weatherapp.settings.AppSettings
 import com.cleberleonheart.weatherapp.settings.AppLanguage
@@ -253,6 +255,10 @@ fun SettingsScreen(
                             }
                         }
                     }
+                    Spacer(Modifier.height(8.dp))
+                    Button(onClick = { AppSettings.clearFavorites() }) {
+                        Text(strings.clearFavorites)
+                    }
                 }
             }
         }
@@ -260,7 +266,7 @@ fun SettingsScreen(
         item {
             SectionCard(title = strings.about) {
                 Text(
-                    text = strings.version,
+                    text = "${strings.version} ${BuildConfig.VERSION_NAME}",
                     style = MaterialTheme.typography.bodyLarge,
                     fontWeight = FontWeight.SemiBold
                 )
