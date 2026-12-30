@@ -1,0 +1,134 @@
+package com.cleberleonheart.weatherapp.data
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Test
+
+class WeatherRepositoryTest {
+
+    private fun samplePlace() = Place(
+        id = 1,
+        name = "São Paulo",
+        admin = "São Paulo",
+        country = "Brasil",
+        latitude = -23.55,
+        longitude = -46.63
+    )
+
+    private fun sampleReport(place: Place = samplePlace()) = WeatherReport(
+        place = place,
+        current = CurrentWeather(
+            time = "2026-12-18T10:30",
+            temperatureC = 30.0,
+            apparentTemperatureC = 33.0,
+            humidityPercent = 70,
+            precipitationMm = 0.0,
+            windSpeedKmh = 10.0,
+            windDirectionDegrees = 90,
+            weatherCode = 1,
+            isDay = true
+        ),
+        daily = listOf(
+            DailyForecast(
+                date = "2026-12-18",
+                weatherCode = 1,
+                maxTemperatureC = 31.0,
+                minTemperatureC = 24.0,
+                precipitationProbabilityPercent = 10,
+                sunrise = "2026-12-18T05:03",
+                sunset = "2026-12-18T17:55"
+            )
+        ),
+        timezone = "America/Sao_Paulo",
+        hourly = emptyList()
+    )
+
+    @Test
+    fun saveAndReadCachedReportRoundTrips() {
+        val repo = WeatherRepository(FakeSharedPreferences())
+
+        repo.saveCachedReport(sampleReport(), null, "celsius", "kmh")
+
+        val cached = repo.cachedReport()
+        assertNotNull(cached)
+        assertEquals("São Paulo", cached!!.report.place.name)
+        assertEquals(30.0, cached.report.current.temperatureC, 0.001)
+        assertEquals(1, cached.report.daily.size)
+        assertEquals("America/Sao_Paulo", cached.report.timezone)
+    }
+
+    @Test
+    fun cachedReportWithMatchingUnitsHits() {
+        val repo = WeatherRepository(FakeSharedPreferences())
+        repo.saveCachedReport(sampleReport(), null, "celsius", "kmh")
+
+        assertNotNull(repo.cachedReport("celsius", "kmh"))
+    }
+
+    @Test
+    fun cachedReportWithDifferentTempUnitMisses() {
+        val repo = WeatherRepository(FakeSharedPreferences())
+        repo.saveCachedReport(sampleReport(), null, "celsius", "kmh")
+
+        assertNull(repo.cachedReport("fahrenheit", "kmh"))
+    }
+
+    @Test
+    fun cachedReportWithDifferentWindUnitMisses() {
+        val repo = WeatherRepository(FakeSharedPreferences())
+        repo.saveCachedReport(sampleReport(), null, "celsius", "kmh")
+
+        assertNull(repo.cachedReport("celsius", "mph"))
+    }
+
+    @Test
+    fun cachedReportDoesNotInvalidateWhenUnitsUnspecified() {
+        val repo = WeatherRepository(FakeSharedPreferences())
+        repo.saveCachedReport(sampleReport(), null, "celsius", "kmh")
+
+        assertNotNull(repo.cachedReport(null, null))
+    }
+
+    @Test
+    fun legacyCacheWithoutUnitsStillReadable() {
+        val repo = WeatherRepository(FakeSharedPreferences())
+        // Save without units (as an older version would), then read with units specified.
+        repo.saveCachedReport(sampleReport(), null)
+
+        assertNotNull(repo.cachedReport("celsius", "kmh"))
+    }
+
+    @Test
+    fun invalidateCacheClearsForecastButKeepsLastPlace() {
+        val repo = WeatherRepository(FakeSharedPreferences())
+        repo.saveCachedReport(sampleReport(), null, "celsius", "kmh")
+        repo.saveLastPlace(samplePlace())
+
+        repo.invalidateCache()
+
+        assertNull(repo.cachedReport())
+        assertNotNull(repo.lastPlace())
+    }
+
+    @Test
+    fun saveAndReadLastPlaceRoundTrips() {
+        val repo = WeatherRepository(FakeSharedPreferences())
+
+        repo.saveLastPlace(samplePlace())
+
+        val last = repo.lastPlace()
+        assertNotNull(last)
+        assertEquals("São Paulo", last!!.name)
+        assertEquals(-23.55, last.latitude, 0.001)
+        assertEquals(-46.63, last.longitude, 0.001)
+    }
+
+    @Test
+    fun cachedReportExpiresAfterTtl() {
+        val repo = WeatherRepository(FakeSharedPreferences(), cacheTtlMs = -1)
+        repo.saveCachedReport(sampleReport(), null, "celsius", "kmh")
+
+        assertNull(repo.cachedReport())
+    }
+}

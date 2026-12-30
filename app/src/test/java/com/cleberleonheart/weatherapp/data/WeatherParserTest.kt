@@ -203,4 +203,73 @@ class WeatherParserTest {
             assertTrue(expected.message!!.isNotBlank())
         }
     }
+
+    @Test
+    fun parseDailyTruncatesToShortestParallelArray() {
+        val place = Place(1, "Recife", "Pernambuco", "Brasil", -8.05, -34.88)
+        val json = """
+            {
+              "current": {
+                "time": "2026-12-18T10:30",
+                "temperature_2m": 30.0,
+                "relative_humidity_2m": 70,
+                "apparent_temperature": 33.0,
+                "is_day": 1,
+                "precipitation": 0,
+                "weather_code": 1,
+                "wind_speed_10m": 10,
+                "wind_direction_10m": 90
+              },
+              "daily": {
+                "time": ["2026-12-18", "2026-12-19", "2026-12-20"],
+                "weather_code": [1, 2, 3],
+                "temperature_2m_max": [31.0, 30.0],
+                "temperature_2m_min": [24.0, 23.0, 22.0],
+                "precipitation_probability_max": [10, 20, 30]
+              }
+            }
+        """.trimIndent()
+
+        val report = WeatherParser.parseReport(json, place)
+
+        // temperature_2m_max carries only 2 entries, so only the 2 complete days are emitted;
+        // the third (incomplete) day is dropped instead of being filled with fallback 0s.
+        assertEquals(2, report.daily.size)
+        assertEquals(31.0, report.daily[0].maxTemperatureC, 0.001)
+        assertEquals(30.0, report.daily[1].maxTemperatureC, 0.001)
+    }
+
+    @Test
+    fun parseHourlyTruncatesToShortestParallelArray() {
+        val place = Place(2, "Salvador", "Bahia", "Brasil", -12.97, -38.5)
+        val json = """
+            {
+              "current": {
+                "time": "2026-12-18T09:00",
+                "temperature_2m": 29.0,
+                "relative_humidity_2m": 70,
+                "apparent_temperature": 33.0,
+                "is_day": 1,
+                "precipitation": 0,
+                "weather_code": 1,
+                "wind_speed_10m": 10,
+                "wind_direction_10m": 90
+              },
+              "hourly": {
+                "time": ["2026-12-18T09:00", "2026-12-18T10:00", "2026-12-18T11:00"],
+                "temperature_2m": [27.0, 28.0],
+                "weather_code": [1, 1, 2],
+                "precipitation_probability": [0, 0, 10],
+                "is_day": [1, 1, 1]
+              }
+            }
+        """.trimIndent()
+
+        val report = WeatherParser.parseReport(json, place)
+
+        // temperature_2m only has 2 entries, so at most 2 hours are emitted without crashing.
+        assertEquals(2, report.hourly.size)
+        assertEquals(27.0, report.hourly[0].temperatureC, 0.001)
+        assertEquals(28.0, report.hourly[1].temperatureC, 0.001)
+    }
 }

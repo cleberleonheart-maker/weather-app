@@ -65,6 +65,19 @@ object WeatherParser {
         )
     }
 
+    fun parseAirQuality(json: String): AirQuality {
+        val root = JSONObject(json)
+        val currentJson = root.optJSONObject("current")
+            ?: throw IllegalArgumentException("Response does not contain air quality")
+        return AirQuality(
+            europeanAqi = currentJson.optInt("european_aqi"),
+            usAqi = currentJson.optInt("us_aqi"),
+            pm25 = currentJson.optDouble("pm2_5"),
+            pm10 = currentJson.optDouble("pm10"),
+            ozone = currentJson.optDouble("ozone")
+        )
+    }
+
     private fun parseHourly(hourly: JSONObject, currentTime: String): List<HourlyForecast> {
         val times = hourly.optJSONArray("time") ?: return emptyList()
         val codes = hourly.optJSONArray("weather_code")
@@ -72,10 +85,11 @@ object WeatherParser {
         val probabilities = hourly.optJSONArray("precipitation_probability")
         val days = hourly.optJSONArray("is_day")
 
-        val startIndex = (0 until times.length()).firstOrNull {
+        val count = parallelLength(times, temperatures, codes, probabilities, days)
+        val startIndex = (0 until count).firstOrNull {
             times.optString(it) >= currentTime
         } ?: 0
-        val endIndex = minOf(startIndex + 24, times.length())
+        val endIndex = minOf(startIndex + 24, count)
 
         return buildList {
             for (index in startIndex until endIndex) {
@@ -92,19 +106,6 @@ object WeatherParser {
         }
     }
 
-    fun parseAirQuality(json: String): AirQuality {
-        val root = JSONObject(json)
-        val currentJson = root.optJSONObject("current")
-            ?: throw IllegalArgumentException("Response does not contain air quality")
-        return AirQuality(
-            europeanAqi = currentJson.optInt("european_aqi"),
-            usAqi = currentJson.optInt("us_aqi"),
-            pm25 = currentJson.optDouble("pm2_5"),
-            pm10 = currentJson.optDouble("pm10"),
-            ozone = currentJson.optDouble("ozone")
-        )
-    }
-
     private fun parseDaily(daily: JSONObject): List<DailyForecast> {
         val dates = daily.optJSONArray("time") ?: return emptyList()
         val codes = daily.optJSONArray("weather_code")
@@ -114,8 +115,10 @@ object WeatherParser {
         val sunrises = daily.optJSONArray("sunrise")
         val sunsets = daily.optJSONArray("sunset")
 
+        val count = parallelLength(dates, codes, maximums, minimums, precipitation)
+
         return buildList {
-            for (index in 0 until dates.length()) {
+            for (index in 0 until count) {
                 add(
                     DailyForecast(
                         date = dates.optString(index),
@@ -129,6 +132,24 @@ object WeatherParser {
                 )
             }
         }
+    }
+
+    /**
+     * Number of fully-populated entries across parallel arrays: the smallest length among the
+     * arrays that are present. Iterating only up to this bound guarantees every emitted item has
+     * real data for all core fields, instead of silently filling gaps with fallback values
+     * (e.g. a missing weather code degrading to code 0 = "clear sky"). Null arrays are ignored so
+     * a single absent optional series does not wipe out the whole forecast.
+     */
+    private fun parallelLength(vararg arrays: JSONArray?): Int {
+        var length = Int.MAX_VALUE
+        var present = false
+        for (array in arrays) {
+            if (array == null) continue
+            present = true
+            length = minOf(length, array.length())
+        }
+        return if (present) length else 0
     }
 
     private fun JSONArray?.intValueAt(index: Int, fallback: Int): Int {

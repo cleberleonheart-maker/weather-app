@@ -1,6 +1,7 @@
 package com.cleberleonheart.weatherapp.data
 
 import android.content.Context
+import android.content.SharedPreferences
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -10,9 +11,21 @@ data class CachedWeather(
     val savedAt: Long = 0L
 )
 
-class WeatherRepository(context: Context, private val api: WeatherApi = WeatherApi()) {
+class WeatherRepository(
+    private val prefs: SharedPreferences,
+    private val api: WeatherApi = WeatherApi(),
+    private val cacheTtlMs: Long = DEFAULT_CACHE_TTL_MS
+) {
 
-    private val prefs = context.getSharedPreferences("clima_last_place", Context.MODE_PRIVATE)
+    constructor(
+        context: Context,
+        api: WeatherApi = WeatherApi(),
+        cacheTtlMs: Long = DEFAULT_CACHE_TTL_MS
+    ) : this(
+        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE),
+        api,
+        cacheTtlMs
+    )
 
     suspend fun searchPlaces(query: String, language: String): List<Place> =
         api.searchPlaces(query, language)
@@ -49,7 +62,16 @@ class WeatherRepository(context: Context, private val api: WeatherApi = WeatherA
         )
     }
 
-    fun saveCachedReport(report: WeatherReport, airQuality: AirQuality?) {
+    /**
+     * Persists the cached report together with the units it was fetched in, so a later
+     * [cachedReport] call can tell whether the cache still matches the active units.
+     */
+    fun saveCachedReport(
+        report: WeatherReport,
+        airQuality: AirQuality?,
+        temperatureUnit: String? = null,
+        windSpeedUnit: String? = null
+    ) {
         runCatching {
             val root = JSONObject()
             root.put("version", CACHE_VERSION)
@@ -70,8 +92,35 @@ class WeatherRepository(context: Context, private val api: WeatherApi = WeatherA
             )
             airQuality?.let { root.put("airQuality", airQualityToJson(it)) }
             root.put("savedAt", System.currentTimeMillis())
-            prefs.edit().putString(KEY_CACHED_REPORT, root.toString()).apply()
+            val editor = prefs.edit().putString(KEY_CACHED_REPORT, root.toString())
+            if (temperatureUnit != null) editor.putString(KEY_CACHED_TEMP_UNIT, temperatureUnit)
+            if (windSpeedUnit != null) editor.putString(KEY_CACHED_WIND_UNIT, windSpeedUnit)
+            editor.apply()
         }
+    }
+
+    /** Clears any stored forecast cache (and the units it was fetched in). */
+    fun invalidateCache() {
+        prefs.edit()
+            .remove(KEY_CACHED_REPORT)
+            .remove(KEY_CACHED_TEMP_UNIT)
+            .remove(KEY_CACHED_WIND_UNIT)
+            .apply()
+    }
+
+    /**
+     * Unit-aware cache lookup. Returns the cached report only when it is still fresh AND was not
+     * fetched with a different temperature/wind unit than requested. A [null] argument on either
+     * side means "unit not specified", which never triggers an invalidation.
+     */
+    fun cachedReport(temperatureUnit: String?, windSpeedUnit: String?): CachedWeather? {
+        val storedTemp = prefs.getString(KEY_CACHED_TEMP_UNIT, null)
+        val storedWind = prefs.getString(KEY_CACHED_WIND_UNIT, null)
+        val unitMismatch =
+            (storedTemp != null && temperatureUnit != null && storedTemp != temperatureUnit) ||
+                (storedWind != null && windSpeedUnit != null && storedWind != windSpeedUnit)
+        if (unitMismatch) return null
+        return cachedReport()
     }
 
     fun cachedReport(): CachedWeather? = runCatching {
@@ -79,7 +128,7 @@ class WeatherRepository(context: Context, private val api: WeatherApi = WeatherA
         val root = JSONObject(raw)
         if (root.optInt("version", 0) != CACHE_VERSION) return null
         val savedAt = root.optLong("savedAt", 0L)
-        if (savedAt <= 0 || System.currentTimeMillis() - savedAt > CACHE_TTL_MS) return null
+        if (savedAt <= 0 || System.currentTimeMillis() - savedAt > cacheTtlMs) return null
         val place = placeFromJson(root.optJSONObject("place")) ?: return null
         val current = currentFromJson(root.optJSONObject("current")) ?: return null
         val daily = buildList {
@@ -221,9 +270,13 @@ class WeatherRepository(context: Context, private val api: WeatherApi = WeatherA
         )
     }
 
-    private companion object {
-        const val KEY_CACHED_REPORT = "cached_report"
+    companion object {
+        const val PREFS_NAME = "clima_last_place"
+        const val DEFAULT_CACHE_TTL_MS = 3 * 60 * 60 * 1000L
+
+        private const val KEY_CACHED_REPORT = "cached_report"
+        private const val KEY_CACHED_TEMP_UNIT = "cached_temp_unit"
+        private const val KEY_CACHED_WIND_UNIT = "cached_wind_unit"
         const val CACHE_VERSION = 2
-        const val CACHE_TTL_MS = 3 * 60 * 60 * 1000L
     }
 }

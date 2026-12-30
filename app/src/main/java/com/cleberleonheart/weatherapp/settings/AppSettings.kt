@@ -11,9 +11,25 @@ import java.util.Locale
 
 enum class ThemeMode { SYSTEM, LIGHT, DARK, HYPERGLASS }
 
-enum class TempUnit { CELSIUS, FAHRENHEIT }
+enum class TempUnit {
+    CELSIUS, FAHRENHEIT;
 
-enum class WindUnit { KMH, MPH }
+    val apiParam: String
+        get() = when (this) {
+            CELSIUS -> "celsius"
+            FAHRENHEIT -> "fahrenheit"
+        }
+}
+
+enum class WindUnit {
+    KMH, MPH;
+
+    val apiParam: String
+        get() = when (this) {
+            KMH -> "kmh"
+            MPH -> "mph"
+        }
+}
 
 enum class DailyAlert { RAIN, HEAT, COLD }
 

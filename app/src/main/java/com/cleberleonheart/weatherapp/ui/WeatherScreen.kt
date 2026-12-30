@@ -172,7 +172,10 @@ fun WeatherApp(viewModel: WeatherViewModel = viewModel()) {
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
-            IconButton(onClick = { viewModel.onRefresh() }) {
+            IconButton(
+                onClick = { viewModel.onRefresh() },
+                enabled = uiState.home !is HomeState.Loading
+            ) {
                 Icon(Icons.Default.Refresh, contentDescription = strings.refresh)
             }
             IconButton(onClick = { showSettings = true }) {

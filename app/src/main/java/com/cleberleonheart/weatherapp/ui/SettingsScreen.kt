@@ -2,6 +2,7 @@ package com.cleberleonheart.weatherapp.ui
 
 import android.Manifest
 import android.os.Build
+import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
@@ -37,6 +38,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.cleberleonheart.weatherapp.BuildConfig
@@ -63,9 +65,18 @@ fun SettingsScreen(
     val inmetAlerts by AppSettings.inmetAlerts.collectAsState()
     val favorites by AppSettings.favorites.collectAsState()
 
+    val context = LocalContext.current
     val notificationPermissionLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestPermission()
-    ) { }
+    ) { granted ->
+        if (!granted) {
+            Toast.makeText(
+                context,
+                strings.notificationsPermissionDenied,
+                Toast.LENGTH_LONG
+            ).show()
+        }
+    }
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),

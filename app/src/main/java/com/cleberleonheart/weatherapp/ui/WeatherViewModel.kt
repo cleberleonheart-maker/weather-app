@@ -5,6 +5,7 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.cleberleonheart.weatherapp.data.AirQuality
 import com.cleberleonheart.weatherapp.data.InmetAlert
+import com.cleberleonheart.weatherapp.data.ParseException
 import com.cleberleonheart.weatherapp.data.Place
 import com.cleberleonheart.weatherapp.data.WeatherRepository
 import com.cleberleonheart.weatherapp.data.WeatherReport
@@ -12,8 +13,6 @@ import com.cleberleonheart.weatherapp.l10n.L10n
 import com.cleberleonheart.weatherapp.location.LocationProvider
 import com.cleberleonheart.weatherapp.notifications.AlertsEvaluator
 import com.cleberleonheart.weatherapp.settings.AppSettings
-import com.cleberleonheart.weatherapp.settings.TempUnit
-import com.cleberleonheart.weatherapp.settings.WindUnit
 import com.cleberleonheart.weatherapp.widget.WeatherWidgetProvider
 import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -51,7 +50,10 @@ class WeatherViewModel(app: Application) : AndroidViewModel(app) {
     val uiState: StateFlow<WeatherUiState> = _uiState.asStateFlow()
 
     init {
-        val cached = repository.cachedReport()
+        val cached = repository.cachedReport(
+            AppSettings.tempUnit.value.apiParam,
+            AppSettings.windUnit.value.apiParam
+        )
         if (cached != null) {
             _uiState.update {
                 it.copy(home = HomeState.Ready(cached.report, cached.airQuality))
@@ -136,6 +138,7 @@ class WeatherViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun onUnitsChanged() {
+        repository.invalidateCache()
         onRefresh()
     }
 
@@ -153,29 +156,27 @@ class WeatherViewModel(app: Application) : AndroidViewModel(app) {
             }
             try {
                 val inmetDeferred = async { repository.loadInmetAlerts() }
-                val temperatureUnit = when (AppSettings.tempUnit.value) {
-                    TempUnit.CELSIUS -> "celsius"
-                    TempUnit.FAHRENHEIT -> "fahrenheit"
-                }
-                val windSpeedUnit = when (AppSettings.windUnit.value) {
-                    WindUnit.KMH -> "kmh"
-                    WindUnit.MPH -> "mph"
-                }
+                val temperatureUnit = AppSettings.tempUnit.value.apiParam
+                val windSpeedUnit = AppSettings.windUnit.value.apiParam
                 val report = repository.loadReport(place, temperatureUnit, windSpeedUnit)
                 val airQuality = repository.loadAirQuality(place)
                 val inmetAlerts = inmetDeferred.await()
                     .filter { it.covers(place.latitude, place.longitude) }
                 repository.saveLastPlace(place)
-                repository.saveCachedReport(report, airQuality)
+                repository.saveCachedReport(report, airQuality, temperatureUnit, windSpeedUnit)
                 runCatching { WeatherWidgetProvider.updateAll(getApplication()) }
                 _uiState.update {
                     it.copy(home = HomeState.Ready(report, airQuality, inmetAlerts))
                 }
                 AlertsEvaluator.evaluate(getApplication(), report, inmetAlerts)
             } catch (e: Exception) {
+                val message = when (e) {
+                    is ParseException -> strings().dataError
+                    else -> strings().connectionError
+                }
                 val keepCached = silent && _uiState.value.home is HomeState.Ready
                 if (!keepCached) {
-                    _uiState.update { it.copy(home = HomeState.Error(strings().connectionError)) }
+                    _uiState.update { it.copy(home = HomeState.Error(message)) }
                 }
             }
         }

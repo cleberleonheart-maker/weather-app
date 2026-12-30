@@ -40,7 +40,12 @@ class WeatherWidgetProvider : AppWidgetProvider() {
         fun updateAll(context: Context, appWidgetIds: IntArray) {
             val manager = AppWidgetManager.getInstance(context) ?: return
             AppSettings.init(context)
-            val cached = runCatching { WeatherRepository(context).cachedReport() }.getOrNull()
+            val cached = runCatching {
+                WeatherRepository(context).cachedReport(
+                    AppSettings.tempUnit.value.apiParam,
+                    AppSettings.windUnit.value.apiParam
+                )
+            }.getOrNull()
             val pendingIntent = PendingIntent.getActivity(
                 context,
                 0,
