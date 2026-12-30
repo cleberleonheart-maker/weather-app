@@ -72,6 +72,7 @@ import com.cleberleonheart.weatherapp.data.AirQuality
 import com.cleberleonheart.weatherapp.data.DailyForecast
 import com.cleberleonheart.weatherapp.data.HourlyForecast
 import com.cleberleonheart.weatherapp.data.InmetAlert
+import com.cleberleonheart.weatherapp.data.MoonPhase
 import com.cleberleonheart.weatherapp.data.Place
 import com.cleberleonheart.weatherapp.data.WeatherReport
 import com.cleberleonheart.weatherapp.l10n.LocalStrings
@@ -603,6 +604,27 @@ private fun WeatherContent(
                             Text("${strings.sunset}: ${today.sunset.substring(11, 16)}", style = MaterialTheme.typography.bodyMedium)
                         }
                     }
+                    val moonState = remember(current.time) {
+                        MoonPhase.at(System.currentTimeMillis())
+                    }
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        UvGlyph()
+                        Spacer(Modifier.width(10.dp))
+                        Text(
+                            "${strings.uvIndex}: ${String.format(strings.locale, "%.1f", current.uvIndex)}" +
+                                " · ${strings.uvDescriptions.forIndex(current.uvIndex)}",
+                            style = MaterialTheme.typography.bodyMedium
+                        )
+                    }
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        MoonPhaseGlyph(moonState.fraction.toFloat())
+                        Spacer(Modifier.width(10.dp))
+                        Text(
+                            "${strings.moon}: ${strings.moonPhases.nameFor(moonState.phase)}" +
+                                " · ${strings.moonIllumination.format((moonState.illumination * 100).roundToInt())}",
+                            style = MaterialTheme.typography.bodyMedium
+                        )
+                    }
                 }
             }
         }
@@ -655,12 +677,17 @@ private fun WeatherContent(
 
         if (report.hourly.isNotEmpty()) {
             Spacer(Modifier.height(20.dp))
-            Text(
-                text = strings.nextHours,
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.SemiBold
-            )
-            Spacer(Modifier.height(8.dp))
+            if (report.hourly.size >= 2) {
+                TemperatureChart(report.hourly, cardColors, cardBorder, strings)
+                Spacer(Modifier.height(12.dp))
+            } else {
+                Text(
+                    text = strings.nextHours,
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.SemiBold
+                )
+                Spacer(Modifier.height(8.dp))
+            }
             LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 items(report.hourly) { hour ->
                     HourCard(hour, strings, cardColors, cardBorder)
@@ -755,7 +782,7 @@ private fun DayRow(day: DailyForecast, strings: Strings) {
         Text(
             text = dayLabel(day.date, strings.locale),
             style = MaterialTheme.typography.bodyMedium,
-            modifier = Modifier.width(76.dp)
+            modifier = Modifier.width(64.dp)
         )
         WeatherIcon(code = day.weatherCode, modifier = Modifier.size(28.dp))
         Spacer(Modifier.width(12.dp))
@@ -767,13 +794,23 @@ private fun DayRow(day: DailyForecast, strings: Strings) {
             },
             style = MaterialTheme.typography.labelSmall,
             color = MaterialTheme.colorScheme.primary,
-            modifier = Modifier.width(96.dp)
+            modifier = Modifier.width(80.dp)
         )
         Text(
             text = "${day.minTemperatureC.roundToInt()}°",
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.width(40.dp)
+            modifier = Modifier.width(38.dp)
+        )
+        Text(
+            text = if (day.uvIndexMax > 0) {
+                "${strings.uvShort} ${day.uvIndexMax.roundToInt()}"
+            } else {
+                ""
+            },
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.width(42.dp)
         )
         Text(
             text = "${day.maxTemperatureC.roundToInt()}°",

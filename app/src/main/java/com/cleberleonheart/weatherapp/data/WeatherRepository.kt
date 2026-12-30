@@ -192,6 +192,7 @@ class WeatherRepository(
         put("windDir", current.windDirectionDegrees)
         put("code", current.weatherCode)
         put("isDay", current.isDay)
+        put("uv", current.uvIndex)
     }
 
     private fun currentFromJson(json: JSONObject?): CurrentWeather? {
@@ -205,7 +206,8 @@ class WeatherRepository(
             windSpeedKmh = json.optDouble("windKmh"),
             windDirectionDegrees = json.optInt("windDir"),
             weatherCode = json.optInt("code"),
-            isDay = json.optBoolean("isDay")
+            isDay = json.optBoolean("isDay"),
+            uvIndex = json.optDouble("uv")
         )
     }
 
@@ -217,6 +219,7 @@ class WeatherRepository(
         put("rain", day.precipitationProbabilityPercent)
         put("sunrise", day.sunrise)
         put("sunset", day.sunset)
+        put("uvMax", day.uvIndexMax)
     }
 
     private fun dailyFromJson(json: JSONObject?): DailyForecast? {
@@ -228,7 +231,8 @@ class WeatherRepository(
             minTemperatureC = json.optDouble("min"),
             precipitationProbabilityPercent = json.optInt("rain"),
             sunrise = json.optString("sunrise"),
-            sunset = json.optString("sunset")
+            sunset = json.optString("sunset"),
+            uvIndexMax = json.optDouble("uvMax")
         )
     }
 
@@ -238,6 +242,7 @@ class WeatherRepository(
         put("code", hour.weatherCode)
         put("rain", hour.precipitationProbabilityPercent)
         put("isDay", hour.isDay)
+        put("precip", hour.precipitationMm)
     }
 
     private fun hourlyFromJson(json: JSONObject?): HourlyForecast? {
@@ -247,7 +252,8 @@ class WeatherRepository(
             temperatureC = json.optDouble("temp"),
             weatherCode = json.optInt("code"),
             precipitationProbabilityPercent = json.optInt("rain"),
-            isDay = json.optBoolean("isDay")
+            isDay = json.optBoolean("isDay"),
+            precipitationMm = json.optDouble("precip")
         )
     }
 
@@ -277,6 +283,6 @@ class WeatherRepository(
         private const val KEY_CACHED_REPORT = "cached_report"
         private const val KEY_CACHED_TEMP_UNIT = "cached_temp_unit"
         private const val KEY_CACHED_WIND_UNIT = "cached_wind_unit"
-        const val CACHE_VERSION = 2
+        const val CACHE_VERSION = 3
     }
 }

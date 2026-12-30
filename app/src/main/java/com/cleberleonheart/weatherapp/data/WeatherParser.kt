@@ -39,7 +39,8 @@ object WeatherParser {
             windSpeedKmh = currentJson.optDouble("wind_speed_10m"),
             windDirectionDegrees = currentJson.optInt("wind_direction_10m"),
             weatherCode = currentJson.optInt("weather_code"),
-            isDay = currentJson.optInt("is_day", 1) == 1
+            isDay = currentJson.optInt("is_day", 1) == 1,
+            uvIndex = currentJson.optDouble("uv_index", 0.0)
         )
 
         val dailyJson = root.optJSONObject("daily")
@@ -83,9 +84,10 @@ object WeatherParser {
         val codes = hourly.optJSONArray("weather_code")
         val temperatures = hourly.optJSONArray("temperature_2m")
         val probabilities = hourly.optJSONArray("precipitation_probability")
+        val precipitations = hourly.optJSONArray("precipitation")
         val days = hourly.optJSONArray("is_day")
 
-        val count = parallelLength(times, temperatures, codes, probabilities, days)
+        val count = parallelLength(times, temperatures, codes, probabilities, precipitations, days)
         val startIndex = (0 until count).firstOrNull {
             times.optString(it) >= currentTime
         } ?: 0
@@ -99,7 +101,8 @@ object WeatherParser {
                         temperatureC = temperatures.doubleValueAt(index, 0.0),
                         weatherCode = codes.intValueAt(index, 0),
                         precipitationProbabilityPercent = probabilities.intValueAt(index, 0),
-                        isDay = days.intValueAt(index, 1) == 1
+                        isDay = days.intValueAt(index, 1) == 1,
+                        precipitationMm = precipitations.doubleValueAt(index, 0.0)
                     )
                 )
             }
@@ -114,6 +117,7 @@ object WeatherParser {
         val precipitation = daily.optJSONArray("precipitation_probability_max")
         val sunrises = daily.optJSONArray("sunrise")
         val sunsets = daily.optJSONArray("sunset")
+        val uvMaxima = daily.optJSONArray("uv_index_max")
 
         val count = parallelLength(dates, codes, maximums, minimums, precipitation)
 
@@ -127,7 +131,8 @@ object WeatherParser {
                         minTemperatureC = minimums.doubleValueAt(index, 0.0),
                         precipitationProbabilityPercent = precipitation.intValueAt(index, 0),
                         sunrise = sunrises?.optString(index, "") ?: "",
-                        sunset = sunsets?.optString(index, "") ?: ""
+                        sunset = sunsets?.optString(index, "") ?: "",
+                        uvIndexMax = uvMaxima.doubleValueAt(index, 0.0)
                     )
                 )
             }

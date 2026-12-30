@@ -27,7 +27,8 @@ class WeatherRepositoryTest {
             windSpeedKmh = 10.0,
             windDirectionDegrees = 90,
             weatherCode = 1,
-            isDay = true
+            isDay = true,
+            uvIndex = 8.4
         ),
         daily = listOf(
             DailyForecast(
@@ -37,11 +38,21 @@ class WeatherRepositoryTest {
                 minTemperatureC = 24.0,
                 precipitationProbabilityPercent = 10,
                 sunrise = "2026-12-18T05:03",
-                sunset = "2026-12-18T17:55"
+                sunset = "2026-12-18T17:55",
+                uvIndexMax = 9.1
             )
         ),
         timezone = "America/Sao_Paulo",
-        hourly = emptyList()
+        hourly = listOf(
+            HourlyForecast(
+                time = "2026-12-18T11:00",
+                temperatureC = 29.0,
+                weatherCode = 61,
+                precipitationProbabilityPercent = 40,
+                isDay = true,
+                precipitationMm = 1.2
+            )
+        )
     )
 
     @Test
@@ -56,6 +67,20 @@ class WeatherRepositoryTest {
         assertEquals(30.0, cached.report.current.temperatureC, 0.001)
         assertEquals(1, cached.report.daily.size)
         assertEquals("America/Sao_Paulo", cached.report.timezone)
+    }
+
+    @Test
+    fun cachedReportRoundTripsUvAndHourlyPrecipitation() {
+        val repo = WeatherRepository(FakeSharedPreferences())
+
+        repo.saveCachedReport(sampleReport(), null, "celsius", "kmh")
+
+        val cached = repo.cachedReport()
+        assertNotNull(cached)
+        assertEquals(8.4, cached!!.report.current.uvIndex, 0.001)
+        assertEquals(9.1, cached.report.daily[0].uvIndexMax, 0.001)
+        assertEquals(1, cached.report.hourly.size)
+        assertEquals(1.2, cached.report.hourly[0].precipitationMm, 0.001)
     }
 
     @Test

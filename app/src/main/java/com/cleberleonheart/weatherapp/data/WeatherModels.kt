@@ -35,7 +35,8 @@ data class CurrentWeather(
     val windSpeedKmh: Double,
     val windDirectionDegrees: Int,
     val weatherCode: Int,
-    val isDay: Boolean
+    val isDay: Boolean,
+    val uvIndex: Double = 0.0
 )
 
 data class DailyForecast(
@@ -45,7 +46,8 @@ data class DailyForecast(
     val minTemperatureC: Double,
     val precipitationProbabilityPercent: Int,
     val sunrise: String,
-    val sunset: String
+    val sunset: String,
+    val uvIndexMax: Double = 0.0
 )
 
 data class HourlyForecast(
@@ -53,7 +55,8 @@ data class HourlyForecast(
     val temperatureC: Double,
     val weatherCode: Int,
     val precipitationProbabilityPercent: Int,
-    val isDay: Boolean
+    val isDay: Boolean,
+    val precipitationMm: Double = 0.0
 )
 
 data class AirQuality(

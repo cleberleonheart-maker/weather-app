@@ -54,7 +54,8 @@ class WeatherParserTest {
                 "precipitation": 0.2,
                 "weather_code": 2,
                 "wind_speed_10m": 14.2,
-                "wind_direction_10m": 135
+                "wind_direction_10m": 135,
+                "uv_index": 9.3
               },
               "daily": {
                 "time": ["2026-12-18", "2026-12-19"],
@@ -63,7 +64,8 @@ class WeatherParserTest {
                 "temperature_2m_min": [24.3, 23.9],
                 "precipitation_probability_max": [20, 80],
                 "sunrise": ["2026-12-18T05:03", "2026-12-19T05:03"],
-                "sunset": ["2026-12-18T17:55", "2026-12-19T17:55"]
+                "sunset": ["2026-12-18T17:55", "2026-12-19T17:55"],
+                "uv_index_max": [10.2, 4.1]
               }
             }
         """.trimIndent()
@@ -73,9 +75,36 @@ class WeatherParserTest {
         assertEquals(31.4, report.current.temperatureC, 0.001)
         assertEquals(72, report.current.humidityPercent)
         assertTrue(report.current.isDay)
+        assertEquals(9.3, report.current.uvIndex, 0.001)
         assertEquals(2, report.daily.size)
         assertEquals(61, report.daily[1].weatherCode)
         assertEquals(80, report.daily[1].precipitationProbabilityPercent)
+        assertEquals(10.2, report.daily[0].uvIndexMax, 0.001)
+        assertEquals(4.1, report.daily[1].uvIndexMax, 0.001)
+    }
+
+    @Test
+    fun parseReportDefaultsUvToZeroWhenAbsent() {
+        val place = Place(1, "Recife", "Pernambuco", "Brasil", -8.05, -34.88)
+        val json = """
+            {
+              "current": {
+                "time": "2026-12-18T10:30",
+                "temperature_2m": 30.0,
+                "relative_humidity_2m": 70,
+                "apparent_temperature": 33.0,
+                "is_day": 1,
+                "precipitation": 0,
+                "weather_code": 1,
+                "wind_speed_10m": 10,
+                "wind_direction_10m": 90
+              }
+            }
+        """.trimIndent()
+
+        val report = WeatherParser.parseReport(json, place)
+
+        assertEquals(0.0, report.current.uvIndex, 0.001)
     }
 
     @Test
@@ -112,6 +141,7 @@ class WeatherParserTest {
                 "temperature_2m": [27.0, 28.0, 29.5, 30.0],
                 "weather_code": [1, 1, 2, 3],
                 "precipitation_probability": [0, 0, 10, 20],
+                "precipitation": [0.0, 0.0, 0.4, 1.6],
                 "is_day": [1, 1, 1, 1]
               }
             }
@@ -123,6 +153,41 @@ class WeatherParserTest {
         assertEquals("2026-12-18T11:00", report.hourly.first().time)
         assertEquals(29.5, report.hourly.first().temperatureC, 0.001)
         assertEquals(10, report.hourly.first().precipitationProbabilityPercent)
+        assertEquals(0.4, report.hourly.first().precipitationMm, 0.001)
+        assertEquals(1.6, report.hourly[1].precipitationMm, 0.001)
+    }
+
+    @Test
+    fun parseHourlyDefaultsPrecipitationToZeroWhenAbsent() {
+        val place = Place(2, "Salvador", "Bahia", "Brasil", -12.97, -38.5)
+        val json = """
+            {
+              "current": {
+                "time": "2026-12-18T09:00",
+                "temperature_2m": 29.0,
+                "relative_humidity_2m": 70,
+                "apparent_temperature": 33.0,
+                "is_day": 1,
+                "precipitation": 0,
+                "weather_code": 1,
+                "wind_speed_10m": 10,
+                "wind_direction_10m": 90
+              },
+              "hourly": {
+                "time": ["2026-12-18T09:00", "2026-12-18T10:00"],
+                "temperature_2m": [27.0, 28.0],
+                "weather_code": [1, 1],
+                "precipitation_probability": [0, 0],
+                "is_day": [1, 1]
+              }
+            }
+        """.trimIndent()
+
+        val report = WeatherParser.parseReport(json, place)
+
+        assertEquals(2, report.hourly.size)
+        assertEquals(0.0, report.hourly[0].precipitationMm, 0.001)
+        assertEquals(0.0, report.hourly[1].precipitationMm, 0.001)
     }
 
     @Test

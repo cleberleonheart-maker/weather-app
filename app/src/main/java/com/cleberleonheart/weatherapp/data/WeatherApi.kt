@@ -34,10 +34,10 @@ class WeatherApi(
         val latitude = String.format(java.util.Locale.US, "%.4f", place.latitude)
         val longitude = String.format(java.util.Locale.US, "%.4f", place.longitude)
         val currentFields = "temperature_2m,relative_humidity_2m,apparent_temperature,is_day," +
-            "precipitation,weather_code,wind_speed_10m,wind_direction_10m"
-        val hourlyFields = "temperature_2m,weather_code,precipitation_probability,is_day"
+            "precipitation,weather_code,wind_speed_10m,wind_direction_10m,uv_index"
+        val hourlyFields = "temperature_2m,weather_code,precipitation_probability,precipitation,is_day"
         val dailyFields = "weather_code,temperature_2m_max,temperature_2m_min," +
-            "precipitation_probability_max,sunrise,sunset"
+            "precipitation_probability_max,sunrise,sunset,uv_index_max"
         val url = "$forecastBaseUrl?latitude=$latitude&longitude=$longitude" +
             "&current=$currentFields&hourly=$hourlyFields&daily=$dailyFields" +
             "&timezone=auto&forecast_days=7" +

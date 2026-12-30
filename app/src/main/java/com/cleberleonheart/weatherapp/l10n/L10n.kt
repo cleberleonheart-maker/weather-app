@@ -2,6 +2,7 @@ package com.cleberleonheart.weatherapp.l10n
 
 import androidx.compose.runtime.staticCompositionLocalOf
 import com.cleberleonheart.weatherapp.data.InmetSeverity
+import com.cleberleonheart.weatherapp.data.MoonPhase
 import com.cleberleonheart.weatherapp.settings.AppLanguage
 import java.text.Normalizer
 import java.util.Locale
@@ -57,6 +58,44 @@ data class AirQualityStrings(
         aqi <= 75 -> regular
         aqi <= 100 -> weak
         else -> veryPoor
+    }
+}
+
+data class UvStrings(
+    val low: String,
+    val moderate: String,
+    val high: String,
+    val veryHigh: String,
+    val extreme: String
+) {
+    fun forIndex(uv: Double): String = when {
+        uv < 3 -> low
+        uv < 6 -> moderate
+        uv < 8 -> high
+        uv < 11 -> veryHigh
+        else -> extreme
+    }
+}
+
+data class MoonStrings(
+    val newMoon: String,
+    val waxingCrescent: String,
+    val firstQuarter: String,
+    val waxingGibbous: String,
+    val fullMoon: String,
+    val waningGibbous: String,
+    val lastQuarter: String,
+    val waningCrescent: String
+) {
+    fun nameFor(phase: MoonPhase.Phase): String = when (phase) {
+        MoonPhase.Phase.NEW -> newMoon
+        MoonPhase.Phase.WAXING_CRESCENT -> waxingCrescent
+        MoonPhase.Phase.FIRST_QUARTER -> firstQuarter
+        MoonPhase.Phase.WAXING_GIBBOUS -> waxingGibbous
+        MoonPhase.Phase.FULL -> fullMoon
+        MoonPhase.Phase.WANING_GIBBOUS -> waningGibbous
+        MoonPhase.Phase.LAST_QUARTER -> lastQuarter
+        MoonPhase.Phase.WANING_CRESCENT -> waningCrescent
     }
 }
 
@@ -126,6 +165,14 @@ data class Strings(
     val direction: String,
     val sunrise: String,
     val sunset: String,
+    val uvIndex: String,
+    val uvShort: String,
+    val moon: String,
+    val moonIllumination: String,
+    val temperatureChartTitle: String,
+    val rainNext24h: String,
+    val highLabel: String,
+    val lowLabel: String,
     val nextHours: String,
     val sevenDayForecast: String,
     val rainChance: String,
@@ -179,6 +226,8 @@ data class Strings(
     val language: String,
     val windDirections: List<String>,
     val weather: WeatherStrings,
+    val uvDescriptions: UvStrings,
+    val moonPhases: MoonStrings,
     val airQualityDescriptions: AirQualityStrings,
     val inmet: InmetStrings
 )
@@ -218,6 +267,14 @@ object L10n {
         direction = "Direção",
         sunrise = "Nascer do sol",
         sunset = "Poente",
+        uvIndex = "Índice UV",
+        uvShort = "UV",
+        moon = "Lua",
+        moonIllumination = "%1\$d%%",
+        temperatureChartTitle = "Temperatura — próximas 24 horas",
+        rainNext24h = "Chuva (24h)",
+        highLabel = "Máx",
+        lowLabel = "Mín",
         nextHours = "Próximas horas",
         sevenDayForecast = "Previsão para 7 dias",
         rainChance = "%1\$d%% chuva",
@@ -288,6 +345,23 @@ object L10n {
             thunderstormHail = "Trovoada com granizo",
             unknown = "Condição desconhecida"
         ),
+        uvDescriptions = UvStrings(
+            low = "Baixo",
+            moderate = "Moderado",
+            high = "Alto",
+            veryHigh = "Muito alto",
+            extreme = "Extremo"
+        ),
+        moonPhases = MoonStrings(
+            newMoon = "Lua nova",
+            waxingCrescent = "Crescente",
+            firstQuarter = "Quarto crescente",
+            waxingGibbous = "Gibosa crescente",
+            fullMoon = "Lua cheia",
+            waningGibbous = "Gibosa minguante",
+            lastQuarter = "Quarto minguante",
+            waningCrescent = "Minguante"
+        ),
         airQualityDescriptions = AirQualityStrings(
             good = "Qualidade boa",
             fair = "Qualidade razoável",
@@ -341,6 +415,14 @@ object L10n {
         direction = "Direction",
         sunrise = "Sunrise",
         sunset = "Sunset",
+        uvIndex = "UV index",
+        uvShort = "UV",
+        moon = "Moon",
+        moonIllumination = "%1\$d%%",
+        temperatureChartTitle = "Temperature — next 24 hours",
+        rainNext24h = "Rain (24h)",
+        highLabel = "Max",
+        lowLabel = "Min",
         nextHours = "Next hours",
         sevenDayForecast = "7-day forecast",
         rainChance = "%1\$d%% rain",
@@ -411,6 +493,23 @@ object L10n {
             thunderstormHail = "Thunderstorm with hail",
             unknown = "Unknown condition"
         ),
+        uvDescriptions = UvStrings(
+            low = "Low",
+            moderate = "Moderate",
+            high = "High",
+            veryHigh = "Very high",
+            extreme = "Extreme"
+        ),
+        moonPhases = MoonStrings(
+            newMoon = "New moon",
+            waxingCrescent = "Waxing crescent",
+            firstQuarter = "First quarter",
+            waxingGibbous = "Waxing gibbous",
+            fullMoon = "Full moon",
+            waningGibbous = "Waning gibbous",
+            lastQuarter = "Last quarter",
+            waningCrescent = "Waning crescent"
+        ),
         airQualityDescriptions = AirQualityStrings(
             good = "Good quality",
             fair = "Fair quality",
@@ -464,6 +563,14 @@ object L10n {
         direction = "Dirección",
         sunrise = "Salida del sol",
         sunset = "Puesta del sol",
+        uvIndex = "Índice UV",
+        uvShort = "UV",
+        moon = "Luna",
+        moonIllumination = "%1\$d%%",
+        temperatureChartTitle = "Temperatura — próximas 24 horas",
+        rainNext24h = "Lluvia (24h)",
+        highLabel = "Máx",
+        lowLabel = "Mín",
         nextHours = "Próximas horas",
         sevenDayForecast = "Pronóstico de 7 días",
         rainChance = "%1\$d%% lluvia",
@@ -533,6 +640,23 @@ object L10n {
             thunderstorm = "Tormenta eléctrica",
             thunderstormHail = "Tormenta con granizo",
             unknown = "Condición desconocida"
+        ),
+        uvDescriptions = UvStrings(
+            low = "Bajo",
+            moderate = "Moderado",
+            high = "Alto",
+            veryHigh = "Muy alto",
+            extreme = "Extremo"
+        ),
+        moonPhases = MoonStrings(
+            newMoon = "Luna nueva",
+            waxingCrescent = "Creciente",
+            firstQuarter = "Cuarto creciente",
+            waxingGibbous = "Gibosa creciente",
+            fullMoon = "Luna llena",
+            waningGibbous = "Gibosa menguante",
+            lastQuarter = "Cuarto menguante",
+            waningCrescent = "Menguante"
         ),
         airQualityDescriptions = AirQualityStrings(
             good = "Calidad buena",
