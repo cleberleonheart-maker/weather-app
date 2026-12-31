@@ -1,5 +1,6 @@
 package com.cleberleonheart.weatherapp.data
 
+import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
@@ -55,9 +56,12 @@ class WeatherRepositoryTest {
         )
     )
 
+    private fun repository(cacheTtlMs: Long = WeatherRepository.DEFAULT_CACHE_TTL_MS) =
+        WeatherRepository(FakeSharedPreferences(), FakeForecastCacheDao(), cacheTtlMs = cacheTtlMs)
+
     @Test
-    fun saveAndReadCachedReportRoundTrips() {
-        val repo = WeatherRepository(FakeSharedPreferences())
+    fun saveAndReadCachedReportRoundTrips() = runBlocking {
+        val repo = repository()
 
         repo.saveCachedReport(sampleReport(), null, "celsius", "kmh")
 
@@ -70,8 +74,8 @@ class WeatherRepositoryTest {
     }
 
     @Test
-    fun cachedReportRoundTripsUvAndHourlyPrecipitation() {
-        val repo = WeatherRepository(FakeSharedPreferences())
+    fun cachedReportRoundTripsUvAndHourlyPrecipitation() = runBlocking {
+        val repo = repository()
 
         repo.saveCachedReport(sampleReport(), null, "celsius", "kmh")
 
@@ -84,40 +88,40 @@ class WeatherRepositoryTest {
     }
 
     @Test
-    fun cachedReportWithMatchingUnitsHits() {
-        val repo = WeatherRepository(FakeSharedPreferences())
+    fun cachedReportWithMatchingUnitsHits() = runBlocking {
+        val repo = repository()
         repo.saveCachedReport(sampleReport(), null, "celsius", "kmh")
 
         assertNotNull(repo.cachedReport("celsius", "kmh"))
     }
 
     @Test
-    fun cachedReportWithDifferentTempUnitMisses() {
-        val repo = WeatherRepository(FakeSharedPreferences())
+    fun cachedReportWithDifferentTempUnitMisses() = runBlocking {
+        val repo = repository()
         repo.saveCachedReport(sampleReport(), null, "celsius", "kmh")
 
         assertNull(repo.cachedReport("fahrenheit", "kmh"))
     }
 
     @Test
-    fun cachedReportWithDifferentWindUnitMisses() {
-        val repo = WeatherRepository(FakeSharedPreferences())
+    fun cachedReportWithDifferentWindUnitMisses() = runBlocking {
+        val repo = repository()
         repo.saveCachedReport(sampleReport(), null, "celsius", "kmh")
 
         assertNull(repo.cachedReport("celsius", "mph"))
     }
 
     @Test
-    fun cachedReportDoesNotInvalidateWhenUnitsUnspecified() {
-        val repo = WeatherRepository(FakeSharedPreferences())
+    fun cachedReportDoesNotInvalidateWhenUnitsUnspecified() = runBlocking {
+        val repo = repository()
         repo.saveCachedReport(sampleReport(), null, "celsius", "kmh")
 
         assertNotNull(repo.cachedReport(null, null))
     }
 
     @Test
-    fun legacyCacheWithoutUnitsStillReadable() {
-        val repo = WeatherRepository(FakeSharedPreferences())
+    fun legacyCacheWithoutUnitsStillReadable() = runBlocking {
+        val repo = repository()
         // Save without units (as an older version would), then read with units specified.
         repo.saveCachedReport(sampleReport(), null)
 
@@ -125,8 +129,8 @@ class WeatherRepositoryTest {
     }
 
     @Test
-    fun invalidateCacheClearsForecastButKeepsLastPlace() {
-        val repo = WeatherRepository(FakeSharedPreferences())
+    fun invalidateCacheClearsForecastButKeepsLastPlace() = runBlocking {
+        val repo = repository()
         repo.saveCachedReport(sampleReport(), null, "celsius", "kmh")
         repo.saveLastPlace(samplePlace())
 
@@ -137,8 +141,8 @@ class WeatherRepositoryTest {
     }
 
     @Test
-    fun saveAndReadLastPlaceRoundTrips() {
-        val repo = WeatherRepository(FakeSharedPreferences())
+    fun saveAndReadLastPlaceRoundTrips() = runBlocking {
+        val repo = repository()
 
         repo.saveLastPlace(samplePlace())
 
@@ -150,8 +154,8 @@ class WeatherRepositoryTest {
     }
 
     @Test
-    fun cachedReportExpiresAfterTtl() {
-        val repo = WeatherRepository(FakeSharedPreferences(), cacheTtlMs = -1)
+    fun cachedReportExpiresAfterTtl() = runBlocking {
+        val repo = repository(cacheTtlMs = -1)
         repo.saveCachedReport(sampleReport(), null, "celsius", "kmh")
 
         assertNull(repo.cachedReport())

@@ -1,9 +1,10 @@
 package com.cleberleonheart.weatherapp.ui
 
-import android.app.Application
-import androidx.lifecycle.AndroidViewModel
+import android.content.Context
+import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.cleberleonheart.weatherapp.data.AirQuality
+import com.cleberleonheart.weatherapp.data.FavoritesRepository
 import com.cleberleonheart.weatherapp.data.InmetAlert
 import com.cleberleonheart.weatherapp.data.ParseException
 import com.cleberleonheart.weatherapp.data.Place
@@ -14,12 +15,15 @@ import com.cleberleonheart.weatherapp.location.LocationProvider
 import com.cleberleonheart.weatherapp.notifications.AlertsEvaluator
 import com.cleberleonheart.weatherapp.settings.AppSettings
 import com.cleberleonheart.weatherapp.widget.WeatherWidgetProvider
+import dagger.hilt.android.lifecycle.HiltViewModel
+import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import javax.inject.Inject
 
 sealed interface HomeState {
     data object Empty : HomeState
@@ -40,27 +44,36 @@ data class WeatherUiState(
     val isSearching: Boolean = false
 )
 
-class WeatherViewModel(app: Application) : AndroidViewModel(app) {
+@HiltViewModel
+class WeatherViewModel @Inject constructor(
+    private val repository: WeatherRepository,
+    private val favoritesRepository: FavoritesRepository,
+    private val locationProvider: LocationProvider,
+    @ApplicationContext private val appContext: Context
+) : ViewModel() {
 
-    private val repository = WeatherRepository(app)
-    private val locationProvider = LocationProvider(app)
     private var lastPlace: Place? = null
 
     private val _uiState = MutableStateFlow(WeatherUiState())
     val uiState: StateFlow<WeatherUiState> = _uiState.asStateFlow()
 
+    val favorites: StateFlow<List<Place>> = favoritesRepository.favorites
+
     init {
-        val cached = repository.cachedReport(
-            AppSettings.tempUnit.value.apiParam,
-            AppSettings.windUnit.value.apiParam
-        )
-        if (cached != null) {
-            _uiState.update {
-                it.copy(home = HomeState.Ready(cached.report, cached.airQuality))
+        viewModelScope.launch {
+            favoritesRepository.refresh()
+            val cached = repository.cachedReport(
+                AppSettings.tempUnit.value.apiParam,
+                AppSettings.windUnit.value.apiParam
+            )
+            if (cached != null) {
+                _uiState.update {
+                    it.copy(home = HomeState.Ready(cached.report, cached.airQuality))
+                }
             }
-        }
-        repository.lastPlace()?.let { place ->
-            loadPlace(place, silent = cached != null)
+            repository.lastPlace()?.let { place ->
+                loadPlace(place, silent = cached != null)
+            }
         }
     }
 
@@ -138,15 +151,25 @@ class WeatherViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun onUnitsChanged() {
-        repository.invalidateCache()
-        onRefresh()
+        viewModelScope.launch {
+            repository.invalidateCache()
+            onRefresh()
+        }
     }
 
     fun toggleFavorite(place: Place) {
-        AppSettings.toggleFavorite(place)
+        viewModelScope.launch { favoritesRepository.toggle(place) }
     }
 
-    fun isFavorite(place: Place): Boolean = AppSettings.isFavorite(place)
+    fun isFavorite(place: Place): Boolean = favoritesRepository.isFavorite(place)
+
+    fun removeFavorite(place: Place) {
+        viewModelScope.launch { favoritesRepository.remove(place) }
+    }
+
+    fun clearFavorites() {
+        viewModelScope.launch { favoritesRepository.clearAll() }
+    }
 
     private fun loadPlace(place: Place, silent: Boolean = false) {
         lastPlace = place
@@ -164,11 +187,11 @@ class WeatherViewModel(app: Application) : AndroidViewModel(app) {
                     .filter { it.covers(place.latitude, place.longitude) }
                 repository.saveLastPlace(place)
                 repository.saveCachedReport(report, airQuality, temperatureUnit, windSpeedUnit)
-                runCatching { WeatherWidgetProvider.updateAll(getApplication()) }
+                runCatching { WeatherWidgetProvider.updateAll(appContext, repository) }
                 _uiState.update {
                     it.copy(home = HomeState.Ready(report, airQuality, inmetAlerts))
                 }
-                AlertsEvaluator.evaluate(getApplication(), report, inmetAlerts)
+                AlertsEvaluator.evaluate(appContext, report, inmetAlerts)
             } catch (e: Exception) {
                 val message = when (e) {
                     is ParseException -> strings().dataError

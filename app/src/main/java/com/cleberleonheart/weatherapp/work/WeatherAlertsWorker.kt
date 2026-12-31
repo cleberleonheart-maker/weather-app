@@ -1,24 +1,28 @@
 package com.cleberleonheart.weatherapp.work
 
 import android.content.Context
+import androidx.hilt.work.HiltWorker
 import androidx.work.CoroutineWorker
 import androidx.work.WorkerParameters
 import com.cleberleonheart.weatherapp.data.WeatherRepository
 import com.cleberleonheart.weatherapp.notifications.AlertsEvaluator
 import com.cleberleonheart.weatherapp.settings.AppSettings
 import com.cleberleonheart.weatherapp.widget.WeatherWidgetProvider
+import dagger.assisted.Assisted
+import dagger.assisted.AssistedInject
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
-class WeatherAlertsWorker(
-    appContext: Context,
-    params: WorkerParameters
-) : CoroutineWorker(appContext, params) {
+@HiltWorker
+class WeatherAlertsWorker @AssistedInject constructor(
+    @Assisted appContext: Context,
+    @Assisted workerParams: WorkerParameters,
+    private val repository: WeatherRepository
+) : CoroutineWorker(appContext, workerParams) {
 
     override suspend fun doWork(): Result = withContext(Dispatchers.IO) {
         try {
             AppSettings.init(applicationContext)
-            val repository = WeatherRepository(applicationContext)
             val place = repository.lastPlace() ?: return@withContext Result.success()
             val temperatureUnit = AppSettings.tempUnit.value.apiParam
             val windSpeedUnit = AppSettings.windUnit.value.apiParam
@@ -27,7 +31,7 @@ class WeatherAlertsWorker(
             val inmetAlerts = repository.loadInmetAlerts()
                 .filter { it.covers(place.latitude, place.longitude) }
             repository.saveCachedReport(report, airQuality, temperatureUnit, windSpeedUnit)
-            runCatching { WeatherWidgetProvider.updateAll(applicationContext) }
+            runCatching { WeatherWidgetProvider.updateAll(applicationContext, repository) }
             AlertsEvaluator.evaluate(applicationContext, report, inmetAlerts)
             Result.success()
         } catch (e: Exception) {

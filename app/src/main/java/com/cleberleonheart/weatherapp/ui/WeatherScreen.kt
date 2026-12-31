@@ -67,7 +67,10 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.navigation.compose.NavHost
+import androidx.navigation.compose.composable
+import androidx.navigation.compose.rememberNavController
 import com.cleberleonheart.weatherapp.data.AirQuality
 import com.cleberleonheart.weatherapp.data.DailyForecast
 import com.cleberleonheart.weatherapp.data.HourlyForecast
@@ -92,11 +95,53 @@ import java.util.TimeZone
 import kotlin.math.roundToInt
 
 @Composable
-fun WeatherApp(viewModel: WeatherViewModel = viewModel()) {
+fun WeatherApp(viewModel: WeatherViewModel = hiltViewModel()) {
+    val themeMode by AppSettings.themeMode.collectAsState()
+    val navController = rememberNavController()
+
+    val backgroundModifier = if (themeMode == ThemeMode.HYPERGLASS) {
+        Modifier.background(
+            Brush.verticalGradient(listOf(HyperGlass.BackgroundTop, HyperGlass.BackgroundBottom))
+        )
+    } else {
+        Modifier.background(MaterialTheme.colorScheme.background)
+    }
+
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .then(backgroundModifier)
+            .statusBarsPadding()
+    ) {
+        NavHost(navController = navController, startDestination = "home") {
+            composable("home") {
+                HomeScreen(
+                    viewModel = viewModel,
+                    onOpenSettings = { navController.navigate("settings") }
+                )
+            }
+            composable("settings") {
+                val favorites by viewModel.favorites.collectAsState()
+                SettingsScreen(
+                    onBack = { navController.navigateUp() },
+                    onUnitsChanged = { viewModel.onUnitsChanged() },
+                    favorites = favorites,
+                    onRemoveFavorite = { viewModel.removeFavorite(it) },
+                    onClearFavorites = { viewModel.clearFavorites() }
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun HomeScreen(
+    viewModel: WeatherViewModel,
+    onOpenSettings: () -> Unit
+) {
     val strings = LocalStrings.current
     val uiState by viewModel.uiState.collectAsState()
-    val themeMode by AppSettings.themeMode.collectAsState()
-    var showSettings by remember { mutableStateOf(false) }
+    val favorites by viewModel.favorites.collectAsState()
 
     val context = LocalContext.current
     var updateInfo by remember { mutableStateOf<UpdateInfo?>(null) }
@@ -182,34 +227,8 @@ fun WeatherApp(viewModel: WeatherViewModel = viewModel()) {
         }
     }
 
-    val backgroundModifier = if (themeMode == ThemeMode.HYPERGLASS) {
-        Modifier.background(
-            Brush.verticalGradient(listOf(HyperGlass.BackgroundTop, HyperGlass.BackgroundBottom))
-        )
-    } else {
-        Modifier.background(MaterialTheme.colorScheme.background)
-    }
-
-    if (showSettings) {
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .then(backgroundModifier)
-                .statusBarsPadding()
-        ) {
-            SettingsScreen(
-                onBack = { showSettings = false },
-                onUnitsChanged = { viewModel.onUnitsChanged() }
-            )
-        }
-        return
-    }
-
     Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .then(backgroundModifier)
-            .statusBarsPadding()
+        modifier = Modifier.fillMaxSize()
     ) {
         Row(
             modifier = Modifier
@@ -235,7 +254,7 @@ fun WeatherApp(viewModel: WeatherViewModel = viewModel()) {
             ) {
                 Icon(Icons.Default.Refresh, contentDescription = strings.refresh)
             }
-            IconButton(onClick = { showSettings = true }) {
+            IconButton(onClick = onOpenSettings) {
                 Icon(Icons.Default.Settings, contentDescription = strings.openSettings)
             }
         }
@@ -274,14 +293,20 @@ fun WeatherApp(viewModel: WeatherViewModel = viewModel()) {
             SearchResults(uiState, strings) { place -> viewModel.onPlaceSelected(place) }
         } else {
             when (val home = uiState.home) {
-                is HomeState.Empty -> EmptyHome(strings, requestLocation) { place ->
+                is HomeState.Empty -> EmptyHome(strings, favorites, requestLocation) { place ->
                     viewModel.onPlaceSelected(place)
                 }
                 is HomeState.Loading -> CenteredLoading()
                 is HomeState.Error -> ErrorContent(home.message, strings.refresh) {
                     viewModel.onRetry()
                 }
-                is HomeState.Ready -> WeatherContent(home.report, home.airQuality, home.inmetAlerts, viewModel)
+                is HomeState.Ready -> WeatherContent(
+                    report = home.report,
+                    airQuality = home.airQuality,
+                    inmetAlerts = home.inmetAlerts,
+                    favorites = favorites,
+                    viewModel = viewModel
+                )
             }
         }
     }
@@ -454,10 +479,10 @@ private fun SearchResults(
 @Composable
 private fun EmptyHome(
     strings: Strings,
+    favorites: List<Place>,
     requestLocation: () -> Unit,
     onSelectFavorite: (Place) -> Unit
 ) {
-    val favorites by AppSettings.favorites.collectAsState()
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -582,6 +607,7 @@ private fun WeatherContent(
     report: WeatherReport,
     airQuality: AirQuality?,
     inmetAlerts: List<InmetAlert>,
+    favorites: List<Place>,
     viewModel: WeatherViewModel
 ) {
     val strings = LocalStrings.current
@@ -620,7 +646,7 @@ private fun WeatherContent(
                             )
                         }
                     }
-                    val favorite = viewModel.isFavorite(report.place)
+                    val favorite = favorites.any { it.sameLocationAs(report.place) }
                     IconButton(onClick = { viewModel.toggleFavorite(report.place) }) {
                         Icon(
                             imageVector = if (favorite) Icons.Default.Star else Icons.Default.FavoriteBorder,

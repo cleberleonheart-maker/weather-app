@@ -13,39 +13,64 @@ import com.cleberleonheart.weatherapp.data.CachedWeather
 import com.cleberleonheart.weatherapp.data.WeatherRepository
 import com.cleberleonheart.weatherapp.l10n.L10n
 import com.cleberleonheart.weatherapp.settings.AppSettings
+import dagger.hilt.android.AndroidEntryPoint
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import javax.inject.Inject
 import kotlin.math.roundToInt
 
+@AndroidEntryPoint
 class WeatherWidgetProvider : AppWidgetProvider() {
+
+    @Inject
+    lateinit var repository: WeatherRepository
+
+    private val scope = CoroutineScope(Dispatchers.IO)
 
     override fun onUpdate(
         context: Context,
         appWidgetManager: AppWidgetManager,
         appWidgetIds: IntArray
     ) {
-        updateAll(context, appWidgetIds)
-    }
-
-    companion object {
-
-        fun updateAll(context: Context) {
-            val manager = AppWidgetManager.getInstance(context) ?: return
-            val ids = manager.getAppWidgetIds(
-                ComponentName(context, WeatherWidgetProvider::class.java)
-            )
-            if (ids.isNotEmpty()) {
-                updateAll(context, ids)
-            }
-        }
-
-        fun updateAll(context: Context, appWidgetIds: IntArray) {
-            val manager = AppWidgetManager.getInstance(context) ?: return
-            AppSettings.init(context)
+        AppSettings.init(context)
+        scope.launch {
             val cached = runCatching {
-                WeatherRepository(context).cachedReport(
+                repository.cachedReport(
                     AppSettings.tempUnit.value.apiParam,
                     AppSettings.windUnit.value.apiParam
                 )
             }.getOrNull()
+            updateViews(context, appWidgetManager, appWidgetIds, cached)
+        }
+    }
+
+    companion object {
+
+        fun updateAll(context: Context, repository: WeatherRepository) {
+            val manager = AppWidgetManager.getInstance(context) ?: return
+            val ids = manager.getAppWidgetIds(
+                ComponentName(context, WeatherWidgetProvider::class.java)
+            )
+            if (ids.isEmpty()) return
+            AppSettings.init(context)
+            CoroutineScope(Dispatchers.IO).launch {
+                val cached = runCatching {
+                    repository.cachedReport(
+                        AppSettings.tempUnit.value.apiParam,
+                        AppSettings.windUnit.value.apiParam
+                    )
+                }.getOrNull()
+                updateViews(context, manager, ids, cached)
+            }
+        }
+
+        private fun updateViews(
+            context: Context,
+            manager: AppWidgetManager,
+            appWidgetIds: IntArray,
+            cached: CachedWeather?
+        ) {
             val pendingIntent = PendingIntent.getActivity(
                 context,
                 0,

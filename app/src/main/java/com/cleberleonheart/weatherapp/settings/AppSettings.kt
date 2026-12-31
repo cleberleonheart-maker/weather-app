@@ -93,9 +93,6 @@ object AppSettings {
     private val _inmetAlerts = MutableStateFlow(true)
     val inmetAlerts: StateFlow<Boolean> = _inmetAlerts.asStateFlow()
 
-    private val _favorites = MutableStateFlow<List<Place>>(emptyList())
-    val favorites: StateFlow<List<Place>> = _favorites.asStateFlow()
-
     fun init(context: Context) {
         if (this::prefs.isInitialized) return
         val stored = context.applicationContext
@@ -108,9 +105,6 @@ object AppSettings {
         _rainAlerts.value = stored.getBoolean(KEY_RAIN_ALERTS, true)
         _tempAlerts.value = stored.getBoolean(KEY_TEMP_ALERTS, true)
         _inmetAlerts.value = stored.getBoolean(KEY_INMET_ALERTS, true)
-        _favorites.value = deserializeFavorites(
-            stored.getStringSet(KEY_FAVORITES, emptySet()).orEmpty()
-        )
     }
 
     fun setThemeMode(mode: ThemeMode) {
@@ -190,33 +184,14 @@ object AppSettings {
         prefs.edit().putString(KEY_UPDATE_DISMISSED, version).apply()
     }
 
-    fun isFavorite(place: Place): Boolean =
-        _favorites.value.any { it.sameLocationAs(place) }
-
-    fun toggleFavorite(place: Place) {
-        _favorites.value = if (isFavorite(place)) {
-            _favorites.value.filterNot { it.sameLocationAs(place) }
-        } else {
-            _favorites.value + place
-        }
-        persistFavorites()
-    }
-
-    fun removeFavorite(place: Place) {
-        _favorites.value = _favorites.value.filterNot { it.sameLocationAs(place) }
-        persistFavorites()
-    }
-
-    fun clearFavorites() {
-        _favorites.value = emptyList()
-        persistFavorites()
-    }
-
-    private fun persistFavorites() {
-        val serialized = _favorites.value.map {
-            "${it.name}~${it.admin}~${it.country}~${it.latitude}~${it.longitude}"
-        }.toSet()
-        prefs.edit().putStringSet(KEY_FAVORITES, serialized).apply()
+    /**
+     * Reads the favorites stored by versions prior to the Room database and clears the legacy
+     * key, so the migration happens exactly once.
+     */
+    fun consumeLegacyFavorites(): List<Place> {
+        val raw = prefs.getStringSet(KEY_FAVORITES, emptySet()).orEmpty()
+        if (raw.isNotEmpty()) prefs.edit().remove(KEY_FAVORITES).apply()
+        return deserializeFavorites(raw)
     }
 
     private fun deserializeFavorites(raw: Set<String>): List<Place> = raw.mapNotNull { entry ->

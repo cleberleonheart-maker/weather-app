@@ -42,6 +42,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.cleberleonheart.weatherapp.BuildConfig
+import com.cleberleonheart.weatherapp.data.Place
 import com.cleberleonheart.weatherapp.l10n.LocalStrings
 import com.cleberleonheart.weatherapp.settings.AppSettings
 import com.cleberleonheart.weatherapp.settings.AppLanguage
@@ -53,7 +54,10 @@ import com.cleberleonheart.weatherapp.ui.theme.HyperGlass
 @Composable
 fun SettingsScreen(
     onBack: () -> Unit,
-    onUnitsChanged: () -> Unit
+    onUnitsChanged: () -> Unit,
+    favorites: List<Place>,
+    onRemoveFavorite: (Place) -> Unit,
+    onClearFavorites: () -> Unit
 ) {
     val strings = LocalStrings.current
     val themeMode by AppSettings.themeMode.collectAsState()
@@ -63,7 +67,6 @@ fun SettingsScreen(
     val rainAlerts by AppSettings.rainAlerts.collectAsState()
     val tempAlerts by AppSettings.tempAlerts.collectAsState()
     val inmetAlerts by AppSettings.inmetAlerts.collectAsState()
-    val favorites by AppSettings.favorites.collectAsState()
 
     val context = LocalContext.current
     val notificationPermissionLauncher = rememberLauncherForActivityResult(
@@ -256,7 +259,7 @@ fun SettingsScreen(
                                     )
                                 }
                             }
-                            IconButton(onClick = { AppSettings.removeFavorite(place) }) {
+                            IconButton(onClick = { onRemoveFavorite(place) }) {
                                 Icon(
                                     Icons.Default.Close,
                                     contentDescription = strings.removeFavoriteOf.format(place.name),
@@ -267,7 +270,7 @@ fun SettingsScreen(
                         }
                     }
                     Spacer(Modifier.height(8.dp))
-                    Button(onClick = { AppSettings.clearFavorites() }) {
+                    Button(onClick = { onClearFavorites() }) {
                         Text(strings.clearFavorites)
                     }
                 }
