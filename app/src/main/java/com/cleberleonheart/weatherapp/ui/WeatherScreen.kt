@@ -1,8 +1,7 @@
 package com.cleberleonheart.weatherapp.ui
 
 import android.Manifest
-import android.content.Intent
-import android.net.Uri
+import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
@@ -54,6 +53,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -81,8 +81,11 @@ import com.cleberleonheart.weatherapp.settings.AppSettings
 import com.cleberleonheart.weatherapp.settings.ThemeMode
 import com.cleberleonheart.weatherapp.settings.WindUnit
 import com.cleberleonheart.weatherapp.ui.theme.HyperGlass
+import com.cleberleonheart.weatherapp.update.AppUpdater
 import com.cleberleonheart.weatherapp.update.UpdateChecker
+import com.cleberleonheart.weatherapp.update.UpdateDownload
 import com.cleberleonheart.weatherapp.update.UpdateInfo
+import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
 import java.util.Locale
 import java.util.TimeZone
@@ -98,10 +101,63 @@ fun WeatherApp(viewModel: WeatherViewModel = viewModel()) {
     val context = LocalContext.current
     var updateInfo by remember { mutableStateOf<UpdateInfo?>(null) }
     var updateDismissed by remember { mutableStateOf(false) }
+    var updateDownload by remember { mutableStateOf<UpdateDownload>(UpdateDownload.Idle) }
+    val updateScope = rememberCoroutineScope()
     LaunchedEffect(Unit) {
         if (AppSettings.shouldCheckForUpdate()) {
             AppSettings.markUpdateChecked()
             updateInfo = UpdateChecker.check()
+        }
+    }
+    LaunchedEffect(updateInfo) {
+        val info = updateInfo
+        if (info != null) {
+            AppUpdater.readyFile(context, info.latestVersion)?.let {
+                updateDownload = UpdateDownload.Ready(it)
+            }
+        }
+    }
+
+    val onUpdateAction: () -> Unit = {
+        val info = updateInfo
+        val state = updateDownload
+        if (info != null) {
+            when (state) {
+                is UpdateDownload.Ready -> runCatching { AppUpdater.install(context, state.file) }
+                UpdateDownload.Idle, is UpdateDownload.Failed -> {
+                    if (!AppUpdater.canInstallPackages(context)) {
+                        Toast.makeText(
+                            context,
+                            strings.updatePermissionNeeded,
+                            Toast.LENGTH_LONG
+                        ).show()
+                        runCatching {
+                            context.startActivity(AppUpdater.manageInstallPermissionIntent(context))
+                        }
+                    } else {
+                        updateScope.launch {
+                            updateDownload = UpdateDownload.Downloading(0f)
+                            AppUpdater.download(
+                                context = context,
+                                url = info.downloadUrl,
+                                version = info.latestVersion
+                            ) { progress ->
+                                updateDownload = UpdateDownload.Downloading(progress)
+                            }.onSuccess { file ->
+                                updateDownload = UpdateDownload.Ready(file)
+                                runCatching { AppUpdater.install(context, file) }
+                                    .onFailure {
+                                        updateDownload =
+                                            UpdateDownload.Failed(strings.updateDownloadFailed)
+                                    }
+                            }.onFailure {
+                                updateDownload = UpdateDownload.Failed(strings.updateDownloadFailed)
+                            }
+                        }
+                    }
+                }
+                is UpdateDownload.Downloading -> Unit
+            }
         }
     }
 
@@ -188,17 +244,12 @@ fun WeatherApp(viewModel: WeatherViewModel = viewModel()) {
         if (info != null && !updateDismissed && !AppSettings.isUpdateDismissed(info.latestVersion)) {
             UpdateBanner(
                 info = info,
+                state = updateDownload,
                 onDismiss = {
                     updateDismissed = true
                     AppSettings.dismissUpdate(info.latestVersion)
                 },
-                onOpen = {
-                    runCatching {
-                        context.startActivity(
-                            Intent(Intent.ACTION_VIEW, Uri.parse(info.downloadUrl))
-                        )
-                    }
-                }
+                onAction = onUpdateAction
             )
         }
 
@@ -239,8 +290,9 @@ fun WeatherApp(viewModel: WeatherViewModel = viewModel()) {
 @Composable
 private fun UpdateBanner(
     info: UpdateInfo,
+    state: UpdateDownload,
     onDismiss: () -> Unit,
-    onOpen: () -> Unit
+    onAction: () -> Unit
 ) {
     val strings = LocalStrings.current
     Card(
@@ -252,37 +304,81 @@ private fun UpdateBanner(
             containerColor = MaterialTheme.colorScheme.primaryContainer
         )
     ) {
-        Row(
+        Column(
             modifier = Modifier.padding(
                 start = 16.dp,
                 end = 4.dp,
                 top = 12.dp,
                 bottom = 12.dp
-            ),
-            verticalAlignment = Alignment.CenterVertically
+            )
         ) {
-            Column(Modifier.weight(1f)) {
-                Text(
-                    text = strings.updateAvailable,
-                    style = MaterialTheme.typography.bodyLarge,
-                    fontWeight = FontWeight.SemiBold,
-                    color = MaterialTheme.colorScheme.onPrimaryContainer
-                )
-                Text(
-                    text = strings.updateVersion.format(info.latestVersion),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onPrimaryContainer
-                )
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text(
+                        text = strings.updateAvailable,
+                        style = MaterialTheme.typography.bodyLarge,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.onPrimaryContainer
+                    )
+                    Text(
+                        text = strings.updateVersion.format(info.latestVersion),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onPrimaryContainer
+                    )
+                }
+                when (state) {
+                    is UpdateDownload.Ready -> Button(onClick = onAction) {
+                        Text(strings.updateInstall)
+                    }
+                    is UpdateDownload.Downloading -> IconButton(onClick = onAction, enabled = false) {
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(24.dp),
+                            strokeWidth = 2.dp,
+                            color = MaterialTheme.colorScheme.onPrimaryContainer
+                        )
+                    }
+                    else -> Button(onClick = onAction) {
+                        Text(
+                            if (state is UpdateDownload.Failed) strings.updateRetry
+                            else strings.updateNow
+                        )
+                    }
+                }
+                IconButton(onClick = onDismiss) {
+                    Icon(
+                        Icons.Default.Close,
+                        contentDescription = strings.updateDismiss,
+                        tint = MaterialTheme.colorScheme.onPrimaryContainer
+                    )
+                }
             }
-            Button(onClick = onOpen) {
-                Text(strings.updateNow)
-            }
-            IconButton(onClick = onDismiss) {
-                Icon(
-                    Icons.Default.Close,
-                    contentDescription = strings.updateDismiss,
-                    tint = MaterialTheme.colorScheme.onPrimaryContainer
-                )
+            when (state) {
+                is UpdateDownload.Downloading -> {
+                    Spacer(Modifier.height(8.dp))
+                    LinearProgressIndicator(
+                        progress = state.progress,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(end = 12.dp),
+                        color = MaterialTheme.colorScheme.primary,
+                        trackColor = MaterialTheme.colorScheme.surfaceVariant
+                    )
+                    Text(
+                        text = strings.updateDownloading.format((state.progress * 100).roundToInt()),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onPrimaryContainer,
+                        modifier = Modifier.padding(end = 12.dp, top = 4.dp)
+                    )
+                }
+                is UpdateDownload.Failed -> {
+                    Text(
+                        text = state.message,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.error,
+                        modifier = Modifier.padding(end = 12.dp, top = 4.dp)
+                    )
+                }
+                else -> Unit
             }
         }
     }
