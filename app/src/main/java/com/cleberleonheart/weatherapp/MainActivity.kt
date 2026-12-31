@@ -13,7 +13,9 @@ import com.cleberleonheart.weatherapp.ui.WeatherApp
 import com.cleberleonheart.weatherapp.ui.theme.WeatherAppTheme
 import com.cleberleonheart.weatherapp.update.AppUpdater
 import com.cleberleonheart.weatherapp.work.AlertsScheduler
+import dagger.hilt.android.AndroidEntryPoint
 
+@AndroidEntryPoint
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
