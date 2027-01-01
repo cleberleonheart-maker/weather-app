@@ -1203,7 +1203,7 @@ private fun HistoryCard(
                     val barStart = ((day.minTemperatureC - globalMin) / range).toFloat()
                     val barWidth = ((day.maxTemperatureC - day.minTemperatureC) / range)
                         .coerceAtLeast(0.02).toFloat()
-                    val barEnd = 1f - barStart - barWidth
+                    val barEnd = (1f - barStart - barWidth).coerceAtLeast(0f)
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         verticalAlignment = Alignment.CenterVertically
@@ -1213,15 +1213,19 @@ private fun HistoryCard(
                             style = MaterialTheme.typography.bodyMedium,
                             modifier = Modifier.width(56.dp)
                         )
-                        Spacer(Modifier.weight(barStart))
+                        if (barStart > 0.001f) {
+                            Spacer(Modifier.weight(barStart))
+                        }
                         Box(
                             modifier = Modifier
-                                .weight(barWidth)
+                                .weight(barWidth.coerceAtLeast(0.001f))
                                 .height(10.dp)
                                 .clip(RoundedCornerShape(4.dp))
                                 .background(MaterialTheme.colorScheme.primary)
                         )
-                        Spacer(Modifier.weight(barEnd))
+                        if (barEnd > 0.001f) {
+                            Spacer(Modifier.weight(barEnd))
+                        }
                         Text(
                             text = "${day.minTemperatureC.roundToInt()}°–${day.maxTemperatureC.roundToInt()}°",
                             style = MaterialTheme.typography.bodyMedium,
