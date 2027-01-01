@@ -10,6 +10,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import kotlin.math.cos
 import kotlin.math.sin
 
@@ -26,9 +28,13 @@ private val BoltColor = Color(0xFFFFCA28)
 fun WeatherIcon(
     code: Int,
     isDay: Boolean = true,
+    contentDescription: String? = null,
     modifier: Modifier = Modifier
 ) {
-    Canvas(modifier = modifier) {
+    val semanticsModifier = modifier.semantics {
+        this.contentDescription = contentDescription ?: ""
+    }
+    Canvas(semanticsModifier) {
         val u = minOf(size.width, size.height)
         val cx = size.width / 2f
         val cy = size.height / 2f

@@ -262,6 +262,7 @@ data class Strings(
         val historyPrecipitation: String,
         val dialogConfirm: String,
         val dialogCancel: String,
+        val selected: String,
     val weather: WeatherStrings,
     val uvDescriptions: UvStrings,
     val moonPhases: MoonStrings,
@@ -401,6 +402,7 @@ object L10n {
         historyPrecipitation = "%s mm",
         dialogConfirm = "OK",
         dialogCancel = "Cancelar",
+        selected = "Selecionado",
         weather = WeatherStrings(
             clear = "Céu limpo",
             mostlyClear = "Predominantemente limpo",
@@ -586,6 +588,7 @@ object L10n {
         historyPrecipitation = "%s mm",
         dialogConfirm = "OK",
         dialogCancel = "Cancel",
+        selected = "Selected",
         weather = WeatherStrings(
             clear = "Clear sky",
             mostlyClear = "Mainly clear",
@@ -771,6 +774,7 @@ object L10n {
         historyPrecipitation = "%s mm",
         dialogConfirm = "Aceptar",
         dialogCancel = "Cancelar",
+        selected = "Seleccionado",
         weather = WeatherStrings(
             clear = "Cielo despejado",
             mostlyClear = "Mayormente despejado",

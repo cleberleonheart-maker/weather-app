@@ -61,6 +61,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
@@ -305,7 +306,7 @@ private fun HomeScreen(
                 .fillMaxWidth()
                 .padding(horizontal = 20.dp),
             placeholder = { Text(strings.searchPlaceholder) },
-            leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
+            leadingIcon = { Icon(Icons.Default.Search, contentDescription = strings.searchCity) },
             singleLine = true,
             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
             keyboardActions = KeyboardActions(onSearch = { viewModel.onSearch() })
@@ -477,7 +478,7 @@ private fun SearchResults(
                 ) {
                     Icon(
                         Icons.Default.Place,
-                        contentDescription = null,
+                        contentDescription = strings.myLocation,
                         tint = MaterialTheme.colorScheme.primary
                     )
                     Spacer(Modifier.width(12.dp))
@@ -569,7 +570,7 @@ private fun EmptyHome(
                     ) {
                         Icon(
                             Icons.Default.Star,
-                            contentDescription = null,
+                            contentDescription = strings.addFavorite,
                             tint = MaterialTheme.colorScheme.tertiary
                         )
                         Spacer(Modifier.width(12.dp))
@@ -644,230 +645,468 @@ private fun WeatherContent(
     val cardColors = if (glass) HyperGlass.GlassSurface else MaterialTheme.colorScheme.surface
     val cardBorder = if (glass) BorderStroke(1.dp, HyperGlass.Rim) else null
 
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .verticalScroll(rememberScrollState())
-            .padding(horizontal = 20.dp)
-    ) {
-        Card(
-            modifier = Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(28.dp),
-            border = cardBorder,
-            colors = CardDefaults.cardColors(containerColor = cardColors)
+    val isTablet = LocalConfiguration.current.screenWidthDp >= 600
+
+    if (isTablet) {
+        Row(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(horizontal = 24.dp, vertical = 24.dp)
         ) {
-            Column(Modifier.padding(20.dp)) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Column(Modifier.weight(1f)) {
-                        Text(
-                            text = report.place.displayName.ifBlank { strings.myLocation },
-                            style = MaterialTheme.typography.headlineSmall,
-                            fontWeight = FontWeight.Bold
-                        )
-                        if (current.time.length >= 16) {
+            Column(
+                modifier = Modifier
+                    .weight(2f)
+                    .verticalScroll(rememberScrollState())
+            ) {
+                Card(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(28.dp),
+                    border = cardBorder,
+                    colors = CardDefaults.cardColors(containerColor = cardColors)
+                ) {
+                    Column(Modifier.padding(20.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Column(Modifier.weight(1f)) {
+                                Text(
+                                    text = report.place.displayName.ifBlank { strings.myLocation },
+                                    style = MaterialTheme.typography.headlineSmall,
+                                    fontWeight = FontWeight.Bold
+                                )
+                                if (current.time.length >= 16) {
+                                    Text(
+                                        text = strings.updatedAt.format(current.time.substring(11, 16)),
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                            }
+                            val favorite = favorites.any { it.sameLocationAs(report.place) }
+                            IconButton(onClick = { viewModel.toggleFavorite(report.place) }) {
+                                Icon(
+                                    imageVector = if (favorite) Icons.Default.Star else Icons.Default.FavoriteBorder,
+                                    contentDescription = if (favorite) strings.removeFavorite else strings.addFavorite,
+                                    tint = if (favorite) {
+                                        MaterialTheme.colorScheme.tertiary
+                                    } else {
+                                        MaterialTheme.colorScheme.onSurfaceVariant
+                                    }
+                                )
+                            }
+                        }
+                        Spacer(Modifier.height(8.dp))
+                        Row(verticalAlignment = Alignment.CenterVertically) {
                             Text(
-                                text = strings.updatedAt.format(current.time.substring(11, 16)),
+                                text = "${current.temperatureC.roundToInt()}°",
+                                fontSize = 56.sp,
+                                fontWeight = FontWeight.Bold
+                            )
+                            Spacer(Modifier.width(16.dp))
+                            WeatherIcon(
+                                code = current.weatherCode,
+                                isDay = current.isDay,
+                                contentDescription = strings.weather.forCode(current.weatherCode),
+                                modifier = Modifier.size(64.dp)
+                            )
+                            Spacer(Modifier.width(12.dp))
+                            Column {
+                                Text(
+                                    text = strings.weather.forCode(current.weatherCode),
+                                    style = MaterialTheme.typography.bodyLarge
+                                )
+                                Text(
+                                    text = strings.feelsLike.format(current.apparentTemperatureC.roundToInt()),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
+                        Spacer(Modifier.height(20.dp))
+                        val windLabel = if (AppSettings.windUnit.value == WindUnit.MPH) "mph" else "km/h"
+                        val direction = strings.windDirections[
+                            (((current.windDirectionDegrees % 360) + 22.5).toInt() / 45) % 8
+                        ]
+                        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                HumidityGlyph()
+                                Spacer(Modifier.width(10.dp))
+                                Text("${strings.humidity}: ${current.humidityPercent}%", style = MaterialTheme.typography.bodyMedium)
+                                Spacer(Modifier.width(24.dp))
+                                WindGlyph()
+                                Spacer(Modifier.width(10.dp))
+                                Text(
+                                    "${strings.wind}: ${current.windSpeedKmh.roundToInt()} $windLabel",
+                                    style = MaterialTheme.typography.bodyMedium
+                                )
+                            }
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                RainGlyph()
+                                Spacer(Modifier.width(10.dp))
+                                Text(
+                                    "${strings.rain}: ${String.format(strings.locale, "%.1f", current.precipitationMm)} mm",
+                                    style = MaterialTheme.typography.bodyMedium
+                                )
+                                Spacer(Modifier.width(24.dp))
+                                CompassGlyph()
+                                Spacer(Modifier.width(10.dp))
+                                Text("${strings.direction}: $direction", style = MaterialTheme.typography.bodyMedium)
+                            }
+                            if (today != null && today.sunrise.length >= 16 && today.sunset.length >= 16) {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    SunriseGlyph()
+                                    Spacer(Modifier.width(10.dp))
+                                    Text("${strings.sunrise}: ${today.sunrise.substring(11, 16)}", style = MaterialTheme.typography.bodyMedium)
+                                    Spacer(Modifier.width(24.dp))
+                                    SunsetGlyph()
+                                    Spacer(Modifier.width(10.dp))
+                                    Text("${strings.sunset}: ${today.sunset.substring(11, 16)}", style = MaterialTheme.typography.bodyMedium)
+                                }
+                            }
+                            val moonState = remember(current.time) {
+                                MoonPhase.at(System.currentTimeMillis())
+                            }
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                UvGlyph()
+                                Spacer(Modifier.width(10.dp))
+                                Text(
+                                    "${strings.uvIndex}: ${String.format(strings.locale, "%.1f", current.uvIndex)}" +
+                                        " · ${strings.uvDescriptions.forIndex(current.uvIndex)}",
+                                    style = MaterialTheme.typography.bodyMedium
+                                )
+                            }
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                MoonPhaseGlyph(moonState.fraction.toFloat())
+                                Spacer(Modifier.width(10.dp))
+                                Text(
+                                    "${strings.moon}: ${strings.moonPhases.nameFor(moonState.phase)}" +
+                                        " · ${strings.moonIllumination.format((moonState.illumination * 100).roundToInt())}",
+                                    style = MaterialTheme.typography.bodyMedium
+                                )
+                            }
+                        }
+                    }
+                }
+                Spacer(Modifier.height(20.dp))
+                if (report.hourly.isNotEmpty()) {
+                    if (report.hourly.size >= 2) {
+                        TemperatureChart(report.hourly, cardColors, cardBorder, strings)
+                        Spacer(Modifier.height(12.dp))
+                    } else {
+                        Text(
+                            text = strings.nextHours,
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                        Spacer(Modifier.height(8.dp))
+                    }
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        items(report.hourly) { hour ->
+                            HourCard(hour, strings, cardColors, cardBorder)
+                        }
+                    }
+                }
+                Spacer(Modifier.height(20.dp))
+                if (report.daily.isNotEmpty()) {
+                    Text(
+                        text = strings.sevenDayForecast,
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                    Spacer(Modifier.height(8.dp))
+                    report.daily.forEach { day ->
+                        DayRow(day, strings)
+                    }
+                }
+                Spacer(Modifier.height(24.dp))
+            }
+
+            Column(
+                modifier = Modifier
+                    .weight(1f)
+                    .verticalScroll(rememberScrollState())
+            ) {
+                val suggestions = ActivityAdvisor.suggestions(report, airQuality)
+                if (suggestions.isNotEmpty()) {
+                    Spacer(Modifier.height(16.dp))
+                    ActivitySuggestionCard(suggestions, strings, cardColors, cardBorder)
+                }
+                if (inmetAlerts.isNotEmpty()) {
+                    Spacer(Modifier.height(16.dp))
+                    InmetAlertsCard(inmetAlerts, cardColors, cardBorder)
+                }
+                if (airQuality != null) {
+                    Spacer(Modifier.height(16.dp))
+                    Card(
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(24.dp),
+                        border = cardBorder,
+                        colors = CardDefaults.cardColors(containerColor = cardColors)
+                    ) {
+                        Column(Modifier.padding(20.dp)) {
+                            Text(
+                                text = strings.airQuality,
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.secondary
+                            )
+                            Spacer(Modifier.height(6.dp))
+                            Text(
+                                text = strings.airQualityDescriptions.forAqi(airQuality.europeanAqi),
+                                style = MaterialTheme.typography.bodyLarge
+                            )
+                            Text(
+                                text = strings.aqiIndices.format(airQuality.europeanAqi, airQuality.usAqi),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            Spacer(Modifier.height(12.dp))
+                            Row(horizontalArrangement = Arrangement.spacedBy(24.dp)) {
+                                AirDetail("PM2.5", airQuality.pm25, strings.locale)
+                                AirDetail("PM10", airQuality.pm10, strings.locale)
+                                AirDetail(strings.ozone, airQuality.ozone, strings.locale)
+                            }
+                            Spacer(Modifier.height(8.dp))
+                            Text(
+                                text = strings.concentrationsUnit,
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         }
                     }
-                    val favorite = favorites.any { it.sameLocationAs(report.place) }
-                    IconButton(onClick = { viewModel.toggleFavorite(report.place) }) {
-                        Icon(
-                            imageVector = if (favorite) Icons.Default.Star else Icons.Default.FavoriteBorder,
-                            contentDescription = if (favorite) strings.removeFavorite else strings.addFavorite,
-                            tint = if (favorite) {
-                                MaterialTheme.colorScheme.tertiary
-                            } else {
-                                MaterialTheme.colorScheme.onSurfaceVariant
+                }
+                if (history.isNotEmpty()) {
+                    Spacer(Modifier.height(20.dp))
+                    HistoryCard(history, strings, cardColors, cardBorder)
+                }
+                Spacer(Modifier.height(24.dp))
+            }
+        }
+    } else {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 20.dp)
+        ) {
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(28.dp),
+                border = cardBorder,
+                colors = CardDefaults.cardColors(containerColor = cardColors)
+            ) {
+                Column(Modifier.padding(20.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text(
+                                text = report.place.displayName.ifBlank { strings.myLocation },
+                                style = MaterialTheme.typography.headlineSmall,
+                                fontWeight = FontWeight.Bold
+                            )
+                            if (current.time.length >= 16) {
+                                Text(
+                                    text = strings.updatedAt.format(current.time.substring(11, 16)),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
                             }
+                        }
+                        val favorite = favorites.any { it.sameLocationAs(report.place) }
+                        IconButton(onClick = { viewModel.toggleFavorite(report.place) }) {
+                            Icon(
+                                imageVector = if (favorite) Icons.Default.Star else Icons.Default.FavoriteBorder,
+                                contentDescription = if (favorite) strings.removeFavorite else strings.addFavorite,
+                                tint = if (favorite) {
+                                    MaterialTheme.colorScheme.tertiary
+                                } else {
+                                    MaterialTheme.colorScheme.onSurfaceVariant
+                                }
+                            )
+                        }
+                    }
+                    Spacer(Modifier.height(8.dp))
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            text = "${current.temperatureC.roundToInt()}°",
+                            fontSize = 56.sp,
+                            fontWeight = FontWeight.Bold
                         )
+                        Spacer(Modifier.width(16.dp))
+                        WeatherIcon(
+                            code = current.weatherCode,
+                            isDay = current.isDay,
+                            contentDescription = strings.weather.forCode(current.weatherCode),
+                            modifier = Modifier.size(64.dp)
+                        )
+                        Spacer(Modifier.width(12.dp))
+                        Column {
+                            Text(
+                                text = strings.weather.forCode(current.weatherCode),
+                                style = MaterialTheme.typography.bodyLarge
+                            )
+                            Text(
+                                text = strings.feelsLike.format(current.apparentTemperatureC.roundToInt()),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
+                    Spacer(Modifier.height(20.dp))
+                    val windLabel = if (AppSettings.windUnit.value == WindUnit.MPH) "mph" else "km/h"
+                    val direction = strings.windDirections[
+                        (((current.windDirectionDegrees % 360) + 22.5).toInt() / 45) % 8
+                    ]
+                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            HumidityGlyph()
+                            Spacer(Modifier.width(10.dp))
+                            Text("${strings.humidity}: ${current.humidityPercent}%", style = MaterialTheme.typography.bodyMedium)
+                            Spacer(Modifier.width(24.dp))
+                            WindGlyph()
+                            Spacer(Modifier.width(10.dp))
+                            Text(
+                                "${strings.wind}: ${current.windSpeedKmh.roundToInt()} $windLabel",
+                                style = MaterialTheme.typography.bodyMedium
+                            )
+                        }
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            RainGlyph()
+                            Spacer(Modifier.width(10.dp))
+                            Text(
+                                "${strings.rain}: ${String.format(strings.locale, "%.1f", current.precipitationMm)} mm",
+                                style = MaterialTheme.typography.bodyMedium
+                            )
+                            Spacer(Modifier.width(24.dp))
+                            CompassGlyph()
+                            Spacer(Modifier.width(10.dp))
+                            Text("${strings.direction}: $direction", style = MaterialTheme.typography.bodyMedium)
+                        }
+                        if (today != null && today.sunrise.length >= 16 && today.sunset.length >= 16) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                SunriseGlyph()
+                                Spacer(Modifier.width(10.dp))
+                                Text("${strings.sunrise}: ${today.sunrise.substring(11, 16)}", style = MaterialTheme.typography.bodyMedium)
+                                Spacer(Modifier.width(24.dp))
+                                SunsetGlyph()
+                                Spacer(Modifier.width(10.dp))
+                                Text("${strings.sunset}: ${today.sunset.substring(11, 16)}", style = MaterialTheme.typography.bodyMedium)
+                            }
+                        }
+                        val moonState = remember(current.time) {
+                            MoonPhase.at(System.currentTimeMillis())
+                        }
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            UvGlyph()
+                            Spacer(Modifier.width(10.dp))
+                            Text(
+                                "${strings.uvIndex}: ${String.format(strings.locale, "%.1f", current.uvIndex)}" +
+                                    " · ${strings.uvDescriptions.forIndex(current.uvIndex)}",
+                                style = MaterialTheme.typography.bodyMedium
+                            )
+                        }
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            MoonPhaseGlyph(moonState.fraction.toFloat())
+                            Spacer(Modifier.width(10.dp))
+                            Text(
+                                "${strings.moon}: ${strings.moonPhases.nameFor(moonState.phase)}" +
+                                    " · ${strings.moonIllumination.format((moonState.illumination * 100).roundToInt())}",
+                                style = MaterialTheme.typography.bodyMedium
+                            )
+                        }
                     }
                 }
-                Spacer(Modifier.height(8.dp))
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(
-                        text = "${current.temperatureC.roundToInt()}°",
-                        fontSize = 56.sp,
-                        fontWeight = FontWeight.Bold
-                    )
-                    Spacer(Modifier.width(16.dp))
-                    WeatherIcon(
-                        code = current.weatherCode,
-                        isDay = current.isDay,
-                        modifier = Modifier.size(64.dp)
-                    )
-                    Spacer(Modifier.width(12.dp))
-                    Column {
+            }
+
+            val suggestions = ActivityAdvisor.suggestions(report, airQuality)
+            if (suggestions.isNotEmpty()) {
+                Spacer(Modifier.height(16.dp))
+                ActivitySuggestionCard(suggestions, strings, cardColors, cardBorder)
+            }
+
+            if (inmetAlerts.isNotEmpty()) {
+                Spacer(Modifier.height(16.dp))
+                InmetAlertsCard(inmetAlerts, cardColors, cardBorder)
+            }
+
+            if (airQuality != null) {
+                Spacer(Modifier.height(16.dp))
+                Card(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(24.dp),
+                    border = cardBorder,
+                    colors = CardDefaults.cardColors(containerColor = cardColors)
+                ) {
+                    Column(Modifier.padding(20.dp)) {
                         Text(
-                            text = strings.weather.forCode(current.weatherCode),
+                            text = strings.airQuality,
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.secondary
+                        )
+                        Spacer(Modifier.height(6.dp))
+                        Text(
+                            text = strings.airQualityDescriptions.forAqi(airQuality.europeanAqi),
                             style = MaterialTheme.typography.bodyLarge
                         )
                         Text(
-                            text = strings.feelsLike.format(current.apparentTemperatureC.roundToInt()),
+                            text = strings.aqiIndices.format(airQuality.europeanAqi, airQuality.usAqi),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        Spacer(Modifier.height(12.dp))
+                        Row(horizontalArrangement = Arrangement.spacedBy(24.dp)) {
+                            AirDetail("PM2.5", airQuality.pm25, strings.locale)
+                            AirDetail("PM10", airQuality.pm10, strings.locale)
+                            AirDetail(strings.ozone, airQuality.ozone, strings.locale)
+                        }
+                        Spacer(Modifier.height(8.dp))
+                        Text(
+                            text = strings.concentrationsUnit,
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
                 }
+            }
+
+            if (report.hourly.isNotEmpty()) {
                 Spacer(Modifier.height(20.dp))
-                val windLabel = if (AppSettings.windUnit.value == WindUnit.MPH) "mph" else "km/h"
-                val direction = strings.windDirections[
-                    (((current.windDirectionDegrees % 360) + 22.5).toInt() / 45) % 8
-                ]
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        HumidityGlyph()
-                        Spacer(Modifier.width(10.dp))
-                        Text("${strings.humidity}: ${current.humidityPercent}%", style = MaterialTheme.typography.bodyMedium)
-                        Spacer(Modifier.width(24.dp))
-                        WindGlyph()
-                        Spacer(Modifier.width(10.dp))
-                        Text(
-                            "${strings.wind}: ${current.windSpeedKmh.roundToInt()} $windLabel",
-                            style = MaterialTheme.typography.bodyMedium
-                        )
-                    }
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        RainGlyph()
-                        Spacer(Modifier.width(10.dp))
-                        Text(
-                            "${strings.rain}: ${String.format(strings.locale, "%.1f", current.precipitationMm)} mm",
-                            style = MaterialTheme.typography.bodyMedium
-                        )
-                        Spacer(Modifier.width(24.dp))
-                        CompassGlyph()
-                        Spacer(Modifier.width(10.dp))
-                        Text("${strings.direction}: $direction", style = MaterialTheme.typography.bodyMedium)
-                    }
-                    if (today != null && today.sunrise.length >= 16 && today.sunset.length >= 16) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            SunriseGlyph()
-                            Spacer(Modifier.width(10.dp))
-                            Text("${strings.sunrise}: ${today.sunrise.substring(11, 16)}", style = MaterialTheme.typography.bodyMedium)
-                            Spacer(Modifier.width(24.dp))
-                            SunsetGlyph()
-                            Spacer(Modifier.width(10.dp))
-                            Text("${strings.sunset}: ${today.sunset.substring(11, 16)}", style = MaterialTheme.typography.bodyMedium)
-                        }
-                    }
-                    val moonState = remember(current.time) {
-                        MoonPhase.at(System.currentTimeMillis())
-                    }
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        UvGlyph()
-                        Spacer(Modifier.width(10.dp))
-                        Text(
-                            "${strings.uvIndex}: ${String.format(strings.locale, "%.1f", current.uvIndex)}" +
-                                " · ${strings.uvDescriptions.forIndex(current.uvIndex)}",
-                            style = MaterialTheme.typography.bodyMedium
-                        )
-                    }
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        MoonPhaseGlyph(moonState.fraction.toFloat())
-                        Spacer(Modifier.width(10.dp))
-                        Text(
-                            "${strings.moon}: ${strings.moonPhases.nameFor(moonState.phase)}" +
-                                " · ${strings.moonIllumination.format((moonState.illumination * 100).roundToInt())}",
-                            style = MaterialTheme.typography.bodyMedium
-                        )
-                    }
-                }
-        }
-    }
-
-    val suggestions = ActivityAdvisor.suggestions(report, airQuality)
-    if (suggestions.isNotEmpty()) {
-        Spacer(Modifier.height(16.dp))
-        ActivitySuggestionCard(suggestions, strings, cardColors, cardBorder)
-    }
-
-    if (inmetAlerts.isNotEmpty()) {
-            Spacer(Modifier.height(16.dp))
-            InmetAlertsCard(inmetAlerts, cardColors, cardBorder)
-        }
-
-        if (airQuality != null) {
-            Spacer(Modifier.height(16.dp))
-            Card(
-                modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(24.dp),
-                border = cardBorder,
-                colors = CardDefaults.cardColors(containerColor = cardColors)
-            ) {
-                Column(Modifier.padding(20.dp)) {
-                    Text(
-                        text = strings.airQuality,
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.secondary
-                    )
-                    Spacer(Modifier.height(6.dp))
-                    Text(
-                        text = strings.airQualityDescriptions.forAqi(airQuality.europeanAqi),
-                        style = MaterialTheme.typography.bodyLarge
-                    )
-                    Text(
-                        text = strings.aqiIndices.format(airQuality.europeanAqi, airQuality.usAqi),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
+                if (report.hourly.size >= 2) {
+                    TemperatureChart(report.hourly, cardColors, cardBorder, strings)
                     Spacer(Modifier.height(12.dp))
-                    Row(horizontalArrangement = Arrangement.spacedBy(24.dp)) {
-                        AirDetail("PM2.5", airQuality.pm25, strings.locale)
-                        AirDetail("PM10", airQuality.pm10, strings.locale)
-                        AirDetail(strings.ozone, airQuality.ozone, strings.locale)
-                    }
-                    Spacer(Modifier.height(8.dp))
+                } else {
                     Text(
-                        text = strings.concentrationsUnit,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                        text = strings.nextHours,
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.SemiBold
                     )
+                    Spacer(Modifier.height(8.dp))
+                }
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    items(report.hourly) { hour ->
+                        HourCard(hour, strings, cardColors, cardBorder)
+                    }
                 }
             }
-        }
 
-        if (report.hourly.isNotEmpty()) {
-            Spacer(Modifier.height(20.dp))
-            if (report.hourly.size >= 2) {
-                TemperatureChart(report.hourly, cardColors, cardBorder, strings)
-                Spacer(Modifier.height(12.dp))
-            } else {
+            if (report.daily.isNotEmpty()) {
+                Spacer(Modifier.height(20.dp))
                 Text(
-                    text = strings.nextHours,
+                    text = strings.sevenDayForecast,
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.SemiBold
                 )
                 Spacer(Modifier.height(8.dp))
-            }
-            LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                items(report.hourly) { hour ->
-                    HourCard(hour, strings, cardColors, cardBorder)
+                report.daily.forEach { day ->
+                    DayRow(day, strings)
                 }
             }
-        }
 
-        if (report.daily.isNotEmpty()) {
-            Spacer(Modifier.height(20.dp))
-            Text(
-                text = strings.sevenDayForecast,
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.SemiBold
-            )
-            Spacer(Modifier.height(8.dp))
-            report.daily.forEach { day ->
-                DayRow(day, strings)
+            if (history.isNotEmpty()) {
+                Spacer(Modifier.height(20.dp))
+                HistoryCard(history, strings, cardColors, cardBorder)
             }
-        }
 
-        if (history.isNotEmpty()) {
-            Spacer(Modifier.height(20.dp))
-            HistoryCard(history, strings, cardColors, cardBorder)
+            Spacer(Modifier.height(24.dp))
         }
-
-        Spacer(Modifier.height(24.dp))
     }
 }
 
@@ -912,6 +1151,7 @@ private fun HourCard(
             WeatherIcon(
                 code = hour.weatherCode,
                 isDay = hour.isDay,
+                contentDescription = strings.weather.forCode(hour.weatherCode),
                 modifier = Modifier.size(28.dp)
             )
             Spacer(Modifier.height(4.dp))
@@ -944,7 +1184,11 @@ private fun DayRow(day: DailyForecast, strings: Strings) {
             style = MaterialTheme.typography.bodyMedium,
             modifier = Modifier.width(64.dp)
         )
-        WeatherIcon(code = day.weatherCode, modifier = Modifier.size(28.dp))
+        WeatherIcon(
+            code = day.weatherCode,
+            contentDescription = strings.weather.forCode(day.weatherCode),
+            modifier = Modifier.size(28.dp)
+        )
         Spacer(Modifier.width(12.dp))
         Text(
             text = if (day.precipitationProbabilityPercent > 0) {
