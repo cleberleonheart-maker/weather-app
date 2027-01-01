@@ -19,6 +19,7 @@ object WeatherNotifier {
 
     private const val CHANNEL_ID = "alertas_clima"
     private const val INMET_CHANNEL_ID = "alertas_inmet"
+    private const val SUMMARY_CHANNEL_ID = "resumo_clima"
 
     // Notification channels are immutable once created, so they are built a single time per
     // process instead of on every notification.
@@ -74,6 +75,23 @@ object WeatherNotifier {
     }
 
     /**
+     * Daily weather summary. A fixed notification id makes a new day's summary replace the
+     * previous one instead of stacking up.
+     */
+    fun notifyMorningSummary(context: Context, title: String, message: String) {
+        val manager = context.getSystemService(NotificationManager::class.java) ?: return
+        ensureChannels(manager)
+        val notification = NotificationCompat.Builder(context, SUMMARY_CHANNEL_ID)
+            .setSmallIcon(R.drawable.ic_launcher)
+            .setContentTitle(title)
+            .setContentText(message)
+            .setContentIntent(mainActivityIntent(context))
+            .setAutoCancel(true)
+            .build()
+        manager.notify(1001, notification)
+    }
+
+    /**
      * Builds the notification channels once with fixed settings. The INMET channel uses HIGH
      * importance because INMET avisos are official severe-weather warnings that must not be
      * silently downgraded; the previous code passed a severity-dependent importance on every call,
@@ -85,7 +103,7 @@ object WeatherNotifier {
             channelsReady = true
             return
         }
-        val inmetChannelName = L10n.strings(AppSettings.language.value).inmet.channelName
+        val strings = L10n.strings(AppSettings.language.value)
         manager.createNotificationChannel(
             NotificationChannel(
                 CHANNEL_ID,
@@ -96,8 +114,15 @@ object WeatherNotifier {
         manager.createNotificationChannel(
             NotificationChannel(
                 INMET_CHANNEL_ID,
-                inmetChannelName,
+                strings.inmet.channelName,
                 NotificationManager.IMPORTANCE_HIGH
+            )
+        )
+        manager.createNotificationChannel(
+            NotificationChannel(
+                SUMMARY_CHANNEL_ID,
+                strings.morningSummaryChannelName,
+                NotificationManager.IMPORTANCE_DEFAULT
             )
         )
         channelsReady = true

@@ -6,6 +6,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -71,8 +72,11 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
+import com.cleberleonheart.weatherapp.data.ActivityAdvisor
+import com.cleberleonheart.weatherapp.data.ActivitySuggestion
 import com.cleberleonheart.weatherapp.data.AirQuality
 import com.cleberleonheart.weatherapp.data.DailyForecast
+import com.cleberleonheart.weatherapp.data.HistoryDay
 import com.cleberleonheart.weatherapp.data.HourlyForecast
 import com.cleberleonheart.weatherapp.data.InmetAlert
 import com.cleberleonheart.weatherapp.data.MoonPhase
@@ -88,6 +92,9 @@ import com.cleberleonheart.weatherapp.update.AppUpdater
 import com.cleberleonheart.weatherapp.update.UpdateChecker
 import com.cleberleonheart.weatherapp.update.UpdateDownload
 import com.cleberleonheart.weatherapp.update.UpdateInfo
+import com.cleberleonheart.weatherapp.SHORTCUT_FAVORITE
+import com.cleberleonheart.weatherapp.SHORTCUT_LOCATION
+import com.cleberleonheart.weatherapp.SHORTCUT_SEARCH
 import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
 import java.util.Locale
@@ -95,7 +102,11 @@ import java.util.TimeZone
 import kotlin.math.roundToInt
 
 @Composable
-fun WeatherApp(viewModel: WeatherViewModel = hiltViewModel()) {
+fun WeatherApp(
+    viewModel: WeatherViewModel = hiltViewModel(),
+    shortcutAction: String? = null,
+    shortcutPlace: Place? = null
+) {
     val themeMode by AppSettings.themeMode.collectAsState()
     val navController = rememberNavController()
 
@@ -117,7 +128,9 @@ fun WeatherApp(viewModel: WeatherViewModel = hiltViewModel()) {
             composable("home") {
                 HomeScreen(
                     viewModel = viewModel,
-                    onOpenSettings = { navController.navigate("settings") }
+                    onOpenSettings = { navController.navigate("settings") },
+                    shortcutAction = shortcutAction,
+                    shortcutPlace = shortcutPlace
                 )
             }
             composable("settings") {
@@ -137,11 +150,22 @@ fun WeatherApp(viewModel: WeatherViewModel = hiltViewModel()) {
 @Composable
 private fun HomeScreen(
     viewModel: WeatherViewModel,
-    onOpenSettings: () -> Unit
+    onOpenSettings: () -> Unit,
+    shortcutAction: String? = null,
+    shortcutPlace: Place? = null
 ) {
     val strings = LocalStrings.current
     val uiState by viewModel.uiState.collectAsState()
     val favorites by viewModel.favorites.collectAsState()
+
+    LaunchedEffect(shortcutAction, shortcutPlace) {
+        when (shortcutAction) {
+            SHORTCUT_SEARCH -> viewModel.onSearch()
+            SHORTCUT_LOCATION -> viewModel.onUseMyLocation()
+            SHORTCUT_FAVORITE -> if (shortcutPlace != null) viewModel.onPlaceSelected(shortcutPlace)
+            else -> Unit
+        }
+    }
 
     val context = LocalContext.current
     var updateInfo by remember { mutableStateOf<UpdateInfo?>(null) }
@@ -305,6 +329,7 @@ private fun HomeScreen(
                     airQuality = home.airQuality,
                     inmetAlerts = home.inmetAlerts,
                     favorites = favorites,
+                    history = uiState.history,
                     viewModel = viewModel
                 )
             }
@@ -608,6 +633,7 @@ private fun WeatherContent(
     airQuality: AirQuality?,
     inmetAlerts: List<InmetAlert>,
     favorites: List<Place>,
+    history: List<HistoryDay>,
     viewModel: WeatherViewModel
 ) {
     val strings = LocalStrings.current
@@ -748,10 +774,16 @@ private fun WeatherContent(
                         )
                     }
                 }
-            }
         }
+    }
 
-        if (inmetAlerts.isNotEmpty()) {
+    val suggestions = ActivityAdvisor.suggestions(report, airQuality)
+    if (suggestions.isNotEmpty()) {
+        Spacer(Modifier.height(16.dp))
+        ActivitySuggestionCard(suggestions, strings, cardColors, cardBorder)
+    }
+
+    if (inmetAlerts.isNotEmpty()) {
             Spacer(Modifier.height(16.dp))
             InmetAlertsCard(inmetAlerts, cardColors, cardBorder)
         }
@@ -829,6 +861,12 @@ private fun WeatherContent(
                 DayRow(day, strings)
             }
         }
+
+        if (history.isNotEmpty()) {
+            Spacer(Modifier.height(20.dp))
+            HistoryCard(history, strings, cardColors, cardBorder)
+        }
+
         Spacer(Modifier.height(24.dp))
     }
 }
@@ -1082,3 +1120,150 @@ private fun parseAlertColor(hex: String): Color? = runCatching {
         null
     }
 }.getOrNull()
+
+@Composable
+private fun ActivitySuggestionCard(
+    suggestions: List<ActivitySuggestion>,
+    strings: Strings,
+    containerColor: Color,
+    border: BorderStroke?
+) {
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(24.dp),
+        border = border,
+        colors = CardDefaults.cardColors(containerColor = containerColor)
+    ) {
+        Column(Modifier.padding(20.dp)) {
+            Text(
+                text = strings.activitySuggestionsTitle,
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.secondary
+            )
+            Spacer(Modifier.height(8.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                suggestions.forEach { suggestion ->
+                    Column(
+                        modifier = Modifier.weight(1f),
+                        horizontalAlignment = Alignment.CenterHorizontally
+                    ) {
+                        Text(
+                            text = suggestionIcon(suggestion),
+                            fontSize = 24.sp
+                        )
+                        Spacer(Modifier.height(4.dp))
+                        Text(
+                            text = suggestionLabel(suggestion, strings),
+                            style = MaterialTheme.typography.bodyMedium,
+                            textAlign = TextAlign.Center,
+                            maxLines = 2
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun HistoryCard(
+    history: List<HistoryDay>,
+    strings: Strings,
+    containerColor: Color,
+    border: BorderStroke?
+) {
+    val temps = history.flatMap { listOf(it.maxTemperatureC, it.minTemperatureC) }
+    val globalMax = temps.maxOrNull() ?: 0.0
+    val globalMin = temps.minOrNull() ?: 0.0
+    val range = (globalMax - globalMin).takeIf { it > 0.001 } ?: 1.0
+
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(24.dp),
+        border = border,
+        colors = CardDefaults.cardColors(containerColor = containerColor)
+    ) {
+        Column(Modifier.padding(20.dp)) {
+            Text(
+                text = strings.historyTitle,
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.secondary
+            )
+            Spacer(Modifier.height(12.dp))
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                history.forEach { day ->
+                    val barStart = ((day.minTemperatureC - globalMin) / range).toFloat()
+                    val barWidth = ((day.maxTemperatureC - day.minTemperatureC) / range)
+                        .coerceAtLeast(0.02).toFloat()
+                    val barEnd = 1f - barStart - barWidth
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = dayLabel(day.date, strings.locale),
+                            style = MaterialTheme.typography.bodyMedium,
+                            modifier = Modifier.width(56.dp)
+                        )
+                        Spacer(Modifier.weight(barStart))
+                        Box(
+                            modifier = Modifier
+                                .weight(barWidth)
+                                .height(10.dp)
+                                .clip(RoundedCornerShape(4.dp))
+                                .background(MaterialTheme.colorScheme.primary)
+                        )
+                        Spacer(Modifier.weight(barEnd))
+                        Text(
+                            text = "${day.minTemperatureC.roundToInt()}°–${day.maxTemperatureC.roundToInt()}°",
+                            style = MaterialTheme.typography.bodyMedium,
+                            fontWeight = FontWeight.Medium,
+                            modifier = Modifier.width(72.dp)
+                        )
+                        Spacer(Modifier.width(8.dp))
+                        Text(
+                            text = strings.historyPrecipitation.format(
+                                String.format(strings.locale, "%.1f", day.precipitationMm)
+                            ),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.width(44.dp)
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+private fun suggestionIcon(suggestion: ActivitySuggestion): String =
+    when (suggestion) {
+        ActivitySuggestion.STAY_INDOORS -> "🏠"
+        ActivitySuggestion.DRESS_WARM -> "🧥"
+        ActivitySuggestion.UMBRELLA -> "☂️"
+        ActivitySuggestion.SUNSCREEN -> "🧴"
+        ActivitySuggestion.RUN -> "🏃"
+        ActivitySuggestion.LAUNDRY -> "🧺"
+        ActivitySuggestion.CAR_WASH -> "🚗"
+        ActivitySuggestion.MOSQUITO_RISK -> "🦟"
+    }
+
+private fun suggestionLabel(suggestion: ActivitySuggestion, strings: Strings): String =
+    when (suggestion) {
+        ActivitySuggestion.STAY_INDOORS -> strings.activityStayIndoors
+        ActivitySuggestion.DRESS_WARM -> strings.activityDressWarm
+        ActivitySuggestion.UMBRELLA -> strings.activityUmbrella
+        ActivitySuggestion.SUNSCREEN -> strings.activitySunscreen
+        ActivitySuggestion.RUN -> strings.activityRun
+        ActivitySuggestion.LAUNDRY -> strings.activityLaundry
+        ActivitySuggestion.CAR_WASH -> strings.activityCarWash
+        ActivitySuggestion.MOSQUITO_RISK -> strings.activityMosquitoRisk
+    }

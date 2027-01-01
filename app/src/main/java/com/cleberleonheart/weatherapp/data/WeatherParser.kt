@@ -79,6 +79,68 @@ object WeatherParser {
         )
     }
 
+    /**
+     * Parses the daily history block returned for a `past_days` request. The last date in the
+     * array is "today" (the request also asks for one forecast day), so every earlier date is a
+     * completed day and becomes a [HistoryDay].
+     */
+    fun parseHistory(json: String): List<HistoryDay> {
+        val daily = JSONObject(json).optJSONObject("daily") ?: return emptyList()
+        val dates = daily.optJSONArray("time") ?: return emptyList()
+        val maximums = daily.optJSONArray("temperature_2m_max")
+        val minimums = daily.optJSONArray("temperature_2m_min")
+        val precipitations = daily.optJSONArray("precipitation_sum")
+
+        val count = parallelLength(dates, maximums, minimums, precipitations)
+        if (count < 2) return emptyList()
+        val reference = dates.optString(count - 1)
+
+        return buildList {
+            for (index in 0 until count) {
+                val date = dates.optString(index)
+                if (date >= reference) continue
+                add(
+                    HistoryDay(
+                        date = date,
+                        maxTemperatureC = maximums.doubleValueAt(index, 0.0),
+                        minTemperatureC = minimums.doubleValueAt(index, 0.0),
+                        precipitationMm = precipitations.doubleValueAt(index, 0.0)
+                    )
+                )
+            }
+        }
+    }
+
+    /**
+     * Parses the 15-minute precipitation series of a nowcast request, keeping only the slices
+     * from [currentTime] onwards (up to 10 slices, i.e. the next two and a half hours). The
+     * `current` block of the response carries the local time used as the comparison baseline.
+     */
+    fun parseNowcast(json: String): List<NowcastSlice> {
+        val root = JSONObject(json)
+        val currentTime = root.optJSONObject("current")?.optString("time").orEmpty()
+        val minutely = root.optJSONObject("minutely_15") ?: return emptyList()
+        val times = minutely.optJSONArray("time") ?: return emptyList()
+        val precipitations = minutely.optJSONArray("precipitation")
+        val probabilities = minutely.optJSONArray("precipitation_probability")
+
+        val count = parallelLength(times, precipitations, probabilities)
+        return buildList {
+            for (index in 0 until count) {
+                if (size >= 10) break
+                val time = times.optString(index)
+                if (currentTime.isNotEmpty() && time < currentTime) continue
+                add(
+                    NowcastSlice(
+                        time = time,
+                        precipitationMm = precipitations.doubleValueAt(index, 0.0),
+                        precipitationProbabilityPercent = probabilities.intValueAt(index, 0)
+                    )
+                )
+            }
+        }
+    }
+
     private fun parseHourly(hourly: JSONObject, currentTime: String): List<HourlyForecast> {
         val times = hourly.optJSONArray("time") ?: return emptyList()
         val codes = hourly.optJSONArray("weather_code")

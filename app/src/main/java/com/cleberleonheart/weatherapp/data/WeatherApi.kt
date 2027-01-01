@@ -59,6 +59,34 @@ class WeatherApi(
     }
 
     /**
+     * Daily history for the past 7 days. The request also asks for a single forecast day so the
+     * parser can tell which date is "today" and drop it from the completed-day list.
+     */
+    suspend fun getHistory(place: Place, temperatureUnit: String = "celsius"): List<HistoryDay> =
+        withContext(Dispatchers.IO) {
+            val latitude = String.format(java.util.Locale.US, "%.4f", place.latitude)
+            val longitude = String.format(java.util.Locale.US, "%.4f", place.longitude)
+            val url = "$forecastBaseUrl?latitude=$latitude&longitude=$longitude" +
+                "&daily=temperature_2m_max,temperature_2m_min,precipitation_sum" +
+                "&timezone=auto&past_days=7&forecast_days=1" +
+                "&temperature_unit=$temperatureUnit"
+            parseBody("history", fetchJson(url)) { WeatherParser.parseHistory(it) }
+        }
+
+    /**
+     * 15-minute precipitation for the coming hours. Two forecast days are requested so the series
+     * still covers the next hours after local midnight.
+     */
+    suspend fun getNowcast(place: Place): List<NowcastSlice> = withContext(Dispatchers.IO) {
+        val latitude = String.format(java.util.Locale.US, "%.4f", place.latitude)
+        val longitude = String.format(java.util.Locale.US, "%.4f", place.longitude)
+        val url = "$forecastBaseUrl?latitude=$latitude&longitude=$longitude" +
+            "&current=temperature_2m&minutely_15=precipitation,precipitation_probability" +
+            "&timezone=auto&forecast_days=2"
+        parseBody("nowcast", fetchJson(url)) { WeatherParser.parseNowcast(it) }
+    }
+
+    /**
      * Parses an already-fetched [body], translating any JSON/shape failure into a
      * [ParseException] so callers can tell "the network failed" apart from
      * "the payload was unreadable". [parser] must be a plain (non-suspending) function.

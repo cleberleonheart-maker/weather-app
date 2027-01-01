@@ -1,10 +1,14 @@
 package com.cleberleonheart.weatherapp.ui.theme
 
+import android.os.Build
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
+import androidx.compose.material3.dynamicDarkColorScheme
+import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.graphics.Color
 import com.cleberleonheart.weatherapp.settings.ThemeMode
 
@@ -46,13 +50,20 @@ private val LightColors = lightColorScheme(
 
 @Composable
 fun WeatherAppTheme(themeMode: ThemeMode, content: @Composable () -> Unit) {
+    val context = LocalContext.current
     val dark = when (themeMode) {
         ThemeMode.SYSTEM -> isSystemInDarkTheme()
         ThemeMode.LIGHT -> false
         ThemeMode.DARK, ThemeMode.HYPERGLASS -> true
     }
+    val colorScheme = when {
+        themeMode == ThemeMode.HYPERGLASS -> if (dark) DarkColors else LightColors
+        Build.VERSION.SDK_INT >= Build.VERSION_CODES.S ->
+            if (dark) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
+        else -> if (dark) DarkColors else LightColors
+    }
     MaterialTheme(
-        colorScheme = if (dark) DarkColors else LightColors,
+        colorScheme = colorScheme,
         content = content
     )
 }

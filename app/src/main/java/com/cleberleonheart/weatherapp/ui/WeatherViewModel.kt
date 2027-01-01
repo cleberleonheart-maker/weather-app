@@ -8,6 +8,7 @@ import com.cleberleonheart.weatherapp.data.FavoritesRepository
 import com.cleberleonheart.weatherapp.data.InmetAlert
 import com.cleberleonheart.weatherapp.data.ParseException
 import com.cleberleonheart.weatherapp.data.Place
+import com.cleberleonheart.weatherapp.data.HistoryDay
 import com.cleberleonheart.weatherapp.data.WeatherRepository
 import com.cleberleonheart.weatherapp.data.WeatherReport
 import com.cleberleonheart.weatherapp.l10n.L10n
@@ -41,7 +42,8 @@ data class WeatherUiState(
     val query: String = "",
     val searchResults: List<Place> = emptyList(),
     val showSearchResults: Boolean = false,
-    val isSearching: Boolean = false
+    val isSearching: Boolean = false,
+    val history: List<HistoryDay> = emptyList()
 )
 
 @HiltViewModel
@@ -187,11 +189,15 @@ class WeatherViewModel @Inject constructor(
                     .filter { it.covers(place.latitude, place.longitude) }
                 repository.saveLastPlace(place)
                 repository.saveCachedReport(report, airQuality, temperatureUnit, windSpeedUnit)
+                val history = runCatching {
+                    repository.getHistory(place, temperatureUnit)
+                }.getOrDefault(emptyList())
                 runCatching { WeatherWidgetProvider.updateAll(appContext, repository) }
-                _uiState.update {
-                    it.copy(home = HomeState.Ready(report, airQuality, inmetAlerts))
-                }
                 AlertsEvaluator.evaluate(appContext, report, inmetAlerts)
+                airQuality?.let { AlertsEvaluator.evaluateAirQuality(appContext, it) }
+                _uiState.update {
+                    it.copy(home = HomeState.Ready(report, airQuality, inmetAlerts), history = history)
+                }
             } catch (e: Exception) {
                 val message = when (e) {
                     is ParseException -> strings().dataError

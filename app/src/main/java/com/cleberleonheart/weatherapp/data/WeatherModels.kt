@@ -67,6 +67,19 @@ data class AirQuality(
     val ozone: Double
 )
 
+data class HistoryDay(
+    val date: String,
+    val maxTemperatureC: Double,
+    val minTemperatureC: Double,
+    val precipitationMm: Double
+)
+
+data class NowcastSlice(
+    val time: String,
+    val precipitationMm: Double,
+    val precipitationProbabilityPercent: Int
+)
+
 data class WeatherReport(
     val place: Place,
     val current: CurrentWeather,

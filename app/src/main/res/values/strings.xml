@@ -1,4 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">Clima</string>
+    <string name="shortcut_search_label">Buscar cidade</string>
+    <string name="shortcut_search_long_label">Buscar cidade no Clima</string>
+    <string name="shortcut_location_label">Minha localização</string>
+    <string name="shortcut_location_long_label">Previsão da minha localização</string>
 </resources>

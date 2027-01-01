@@ -1,6 +1,8 @@
 package com.cleberleonheart.weatherapp.data
 
 import android.content.SharedPreferences
+import com.cleberleonheart.weatherapp.data.HistoryDay
+import com.cleberleonheart.weatherapp.data.NowcastSlice
 import com.cleberleonheart.weatherapp.data.local.ForecastCacheDao
 import com.cleberleonheart.weatherapp.data.local.ForecastCacheEntity
 
@@ -79,6 +81,12 @@ class WeatherRepository(
     suspend fun invalidateCache() {
         runCatching { cacheDao.clear() }
     }
+
+    suspend fun getHistory(place: Place, temperatureUnit: String): List<HistoryDay> =
+        api.getHistory(place, temperatureUnit)
+
+    suspend fun getNowcast(place: Place): List<NowcastSlice> =
+        api.getNowcast(place)
 
     /**
      * Unit-aware cache lookup. Returns the cached report only when it is still fresh AND was not

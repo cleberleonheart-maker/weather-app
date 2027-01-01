@@ -8,6 +8,7 @@ import com.cleberleonheart.weatherapp.data.WeatherRepository
 import com.cleberleonheart.weatherapp.notifications.AlertsEvaluator
 import com.cleberleonheart.weatherapp.settings.AppSettings
 import com.cleberleonheart.weatherapp.widget.WeatherWidgetProvider
+
 import dagger.assisted.Assisted
 import dagger.assisted.AssistedInject
 import kotlinx.coroutines.Dispatchers
@@ -31,8 +32,11 @@ class WeatherAlertsWorker @AssistedInject constructor(
             val inmetAlerts = repository.loadInmetAlerts()
                 .filter { it.covers(place.latitude, place.longitude) }
             repository.saveCachedReport(report, airQuality, temperatureUnit, windSpeedUnit)
+            val nowcast = runCatching { repository.getNowcast(place) }.getOrDefault(emptyList())
             runCatching { WeatherWidgetProvider.updateAll(applicationContext, repository) }
             AlertsEvaluator.evaluate(applicationContext, report, inmetAlerts)
+            AlertsEvaluator.evaluateAirQuality(applicationContext, airQuality)
+            AlertsEvaluator.evaluateImminentRain(applicationContext, place.displayName, nowcast)
             Result.success()
         } catch (e: Exception) {
             if (runAttemptCount < 3) {

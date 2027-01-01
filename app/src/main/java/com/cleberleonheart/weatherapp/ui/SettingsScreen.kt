@@ -24,17 +24,24 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowBack
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Slider
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import kotlin.math.roundToInt
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -50,6 +57,7 @@ import com.cleberleonheart.weatherapp.settings.TempUnit
 import com.cleberleonheart.weatherapp.settings.ThemeMode
 import com.cleberleonheart.weatherapp.settings.WindUnit
 import com.cleberleonheart.weatherapp.ui.theme.HyperGlass
+import com.cleberleonheart.weatherapp.work.AlertsScheduler
 
 @Composable
 fun SettingsScreen(
@@ -67,8 +75,17 @@ fun SettingsScreen(
     val rainAlerts by AppSettings.rainAlerts.collectAsState()
     val tempAlerts by AppSettings.tempAlerts.collectAsState()
     val inmetAlerts by AppSettings.inmetAlerts.collectAsState()
+    val morningSummary by AppSettings.morningSummary.collectAsState()
+    val morningSummaryHour by AppSettings.morningSummaryHour.collectAsState()
+    val imminentRain by AppSettings.imminentRain.collectAsState()
+    val airQualityAlerts by AppSettings.airQualityAlerts.collectAsState()
+    val rainTimeHour by AppSettings.rainTimeHour.collectAsState()
+    val rainTime = rainTimeHour >= 0
 
     val context = LocalContext.current
+    val dialogOpen = remember { mutableStateOf(false) }
+    val editingKind = remember { mutableStateOf<String?>(null) }
+    val sliderValue = remember { mutableStateOf(0f) }
     val notificationPermissionLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestPermission()
     ) { granted ->
@@ -221,6 +238,106 @@ fun SettingsScreen(
                     }
                 )
                 Spacer(Modifier.height(6.dp))
+                ToggleRow(
+                    title = strings.settingMorningSummary,
+                    subtitle = strings.settingMorningSummaryDesc,
+                    checked = morningSummary,
+                    onCheckedChange = { enabled ->
+                        AppSettings.setMorningSummary(enabled)
+                        AlertsScheduler.scheduleMorningSummary(context)
+                    }
+                )
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(vertical = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = strings.settingMorningSummaryHour,
+                            style = MaterialTheme.typography.bodyLarge,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                        Text(
+                            text = "${morningSummaryHour}:00",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    Spacer(Modifier.size(8.dp))
+                    IconButton(
+                        onClick = {
+                            sliderValue.value = morningSummaryHour.toFloat()
+                            editingKind.value = "morning"
+                            dialogOpen.value = true
+                        },
+                        enabled = morningSummary
+                    ) {
+                        Text(
+                            text = "\u23F0",
+                            style = MaterialTheme.typography.bodyLarge,
+                            color = MaterialTheme.colorScheme.primary
+                        )
+                    }
+                }
+                ToggleRow(
+                    title = strings.settingImminentRain,
+                    subtitle = strings.settingImminentRainDesc,
+                    checked = imminentRain,
+                    onCheckedChange = { AppSettings.setImminentRain(it) }
+                )
+                ToggleRow(
+                    title = strings.settingAirQualityAlerts,
+                    subtitle = strings.settingAirQualityAlertsDesc,
+                    checked = airQualityAlerts,
+                    onCheckedChange = { AppSettings.setAirQualityAlerts(it) }
+                )
+                ToggleRow(
+                    title = strings.settingRainTime,
+                    subtitle = strings.settingRainTimeDesc,
+                    checked = rainTime,
+                    onCheckedChange = { enabled ->
+                        val hour = if (enabled && rainTimeHour < 0) 18 else rainTimeHour
+                        AppSettings.setRainTimeHour(hour)
+                        AlertsScheduler.scheduleRainAtTime(context)
+                    }
+                )
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(vertical = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = strings.settingRainTimeHour,
+                            style = MaterialTheme.typography.bodyLarge,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                        Text(
+                            text = if (rainTimeHour >= 0) "${rainTimeHour}:00" else "--:--",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    Spacer(Modifier.size(8.dp))
+                    IconButton(
+                        onClick = {
+                            sliderValue.value = rainTimeHour.coerceAtLeast(0).toFloat()
+                            editingKind.value = "rain"
+                            dialogOpen.value = true
+                        },
+                        enabled = rainTime
+                    ) {
+                        Text(
+                            text = "\u23F0",
+                            style = MaterialTheme.typography.bodyLarge,
+                            color = MaterialTheme.colorScheme.primary
+                        )
+                    }
+                }
+                Spacer(Modifier.height(6.dp))
                 Text(
                     text = strings.alertsNote,
                     style = MaterialTheme.typography.bodySmall,
@@ -295,6 +412,58 @@ fun SettingsScreen(
         item {
             Spacer(Modifier.height(12.dp))
         }
+    }
+
+    if (dialogOpen.value) {
+        val title = when (editingKind.value) {
+            "rain" -> strings.settingRainTimeHour
+            else -> strings.settingMorningSummaryHour
+        }
+        AlertDialog(
+            onDismissRequest = { dialogOpen.value = false },
+            title = { Text(title) },
+            text = {
+                Column {
+                    Slider(
+                        value = sliderValue.value,
+                        onValueChange = { sliderValue.value = it },
+                        valueRange = 0f..23f,
+                        steps = 23
+                    )
+                    Spacer(Modifier.height(8.dp))
+                    Text(
+                        text = "${sliderValue.value.roundToInt()}:00",
+                        style = MaterialTheme.typography.bodyLarge,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        val hour = sliderValue.value.roundToInt()
+                        when (editingKind.value) {
+                            "morning" -> {
+                                AppSettings.setMorningSummaryHour(hour)
+                                AlertsScheduler.scheduleMorningSummary(context)
+                            }
+                            "rain" -> {
+                                AppSettings.setRainTimeHour(hour)
+                                AlertsScheduler.scheduleRainAtTime(context)
+                            }
+                        }
+                        dialogOpen.value = false
+                    }
+                ) {
+                    Text(strings.dialogConfirm)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { dialogOpen.value = false }) {
+                    Text(strings.dialogCancel)
+                }
+            }
+        )
     }
 }
 

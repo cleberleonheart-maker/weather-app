@@ -31,7 +31,7 @@ enum class WindUnit {
         }
 }
 
-enum class DailyAlert { RAIN, HEAT, COLD }
+enum class DailyAlert { RAIN, HEAT, COLD, MORNING_SUMMARY, RAIN_TIME }
 
 enum class AppLanguage {
     PT, EN, ES;
@@ -65,7 +65,16 @@ object AppSettings {
     private const val KEY_LAST_RAIN_ALERT = "last_rain_alert_date"
     private const val KEY_LAST_HEAT_ALERT = "last_heat_alert_date"
     private const val KEY_LAST_COLD_ALERT = "last_cold_alert_date"
+    private const val KEY_LAST_MORNING_SUMMARY = "last_morning_summary_date"
+    private const val KEY_LAST_RAIN_TIME_ALERT = "last_rain_time_alert_date"
     private const val KEY_FAVORITES = "favorites"
+    private const val KEY_MORNING_SUMMARY = "morning_summary"
+    private const val KEY_MORNING_SUMMARY_HOUR = "morning_summary_hour"
+    private const val KEY_IMMINENT_RAIN = "imminent_rain_alerts"
+    private const val KEY_AIR_QUALITY_ALERTS = "air_quality_alerts"
+    private const val KEY_RAIN_TIME_HOUR = "rain_time_hour"
+    private const val KEY_LAST_AIR_ALERT = "last_air_alert_key"
+    private const val KEY_LAST_IMMINENT_RAIN = "last_imminent_rain_at"
     private const val KEY_UPDATE_DISMISSED = "update_dismissed_version"
     private const val KEY_UPDATE_LAST_CHECK = "update_last_check_at"
     private const val UPDATE_CHECK_INTERVAL_MS = 12 * 60 * 60 * 1000L
@@ -93,6 +102,22 @@ object AppSettings {
     private val _inmetAlerts = MutableStateFlow(true)
     val inmetAlerts: StateFlow<Boolean> = _inmetAlerts.asStateFlow()
 
+    private val _morningSummary = MutableStateFlow(true)
+    val morningSummary: StateFlow<Boolean> = _morningSummary.asStateFlow()
+
+    private val _morningSummaryHour = MutableStateFlow(7)
+    val morningSummaryHour: StateFlow<Int> = _morningSummaryHour.asStateFlow()
+
+    private val _imminentRain = MutableStateFlow(true)
+    val imminentRain: StateFlow<Boolean> = _imminentRain.asStateFlow()
+
+    private val _airQualityAlerts = MutableStateFlow(true)
+    val airQualityAlerts: StateFlow<Boolean> = _airQualityAlerts.asStateFlow()
+
+    /** Hour of day (0-23) for the "rain at my time" alert; -1 means disabled. */
+    private val _rainTimeHour = MutableStateFlow(-1)
+    val rainTimeHour: StateFlow<Int> = _rainTimeHour.asStateFlow()
+
     fun init(context: Context) {
         if (this::prefs.isInitialized) return
         val stored = context.applicationContext
@@ -105,6 +130,11 @@ object AppSettings {
         _rainAlerts.value = stored.getBoolean(KEY_RAIN_ALERTS, true)
         _tempAlerts.value = stored.getBoolean(KEY_TEMP_ALERTS, true)
         _inmetAlerts.value = stored.getBoolean(KEY_INMET_ALERTS, true)
+        _morningSummary.value = stored.getBoolean(KEY_MORNING_SUMMARY, true)
+        _morningSummaryHour.value = stored.getInt(KEY_MORNING_SUMMARY_HOUR, 7).coerceIn(0, 23)
+        _imminentRain.value = stored.getBoolean(KEY_IMMINENT_RAIN, true)
+        _airQualityAlerts.value = stored.getBoolean(KEY_AIR_QUALITY_ALERTS, true)
+        _rainTimeHour.value = stored.getInt(KEY_RAIN_TIME_HOUR, -1).coerceIn(-1, 23)
     }
 
     fun setThemeMode(mode: ThemeMode) {
@@ -142,6 +172,34 @@ object AppSettings {
         prefs.edit().putBoolean(KEY_INMET_ALERTS, enabled).apply()
     }
 
+    fun setMorningSummary(enabled: Boolean) {
+        _morningSummary.value = enabled
+        prefs.edit().putBoolean(KEY_MORNING_SUMMARY, enabled).apply()
+    }
+
+    fun setMorningSummaryHour(hour: Int) {
+        val coerced = hour.coerceIn(0, 23)
+        _morningSummaryHour.value = coerced
+        prefs.edit().putInt(KEY_MORNING_SUMMARY_HOUR, coerced).apply()
+    }
+
+    fun setImminentRain(enabled: Boolean) {
+        _imminentRain.value = enabled
+        prefs.edit().putBoolean(KEY_IMMINENT_RAIN, enabled).apply()
+    }
+
+    fun setAirQualityAlerts(enabled: Boolean) {
+        _airQualityAlerts.value = enabled
+        prefs.edit().putBoolean(KEY_AIR_QUALITY_ALERTS, enabled).apply()
+    }
+
+    /** -1 disables the "rain at my time" alert. */
+    fun setRainTimeHour(hour: Int) {
+        val coerced = hour.coerceIn(-1, 23)
+        _rainTimeHour.value = coerced
+        prefs.edit().putInt(KEY_RAIN_TIME_HOUR, coerced).apply()
+    }
+
     fun isInmetNotified(alert: InmetAlert): Boolean {
         val key = "${alert.id}:${alert.sequence}"
         return prefs.getStringSet(KEY_INMET_NOTIFIED, emptySet()).orEmpty().contains(key)
@@ -156,16 +214,45 @@ object AppSettings {
     }
 
     fun shouldNotifyDaily(alert: DailyAlert): Boolean {
-        val key = when (alert) {
-            DailyAlert.RAIN -> KEY_LAST_RAIN_ALERT
-            DailyAlert.HEAT -> KEY_LAST_HEAT_ALERT
-            DailyAlert.COLD -> KEY_LAST_COLD_ALERT
-        }
-        val today = java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US)
-            .format(java.util.Date())
+        val key = dailyAlertKey(alert) ?: return false
+        val today = todayKey()
         if (prefs.getString(key, null) == today) return false
         prefs.edit().putString(key, today).apply()
         return true
+    }
+
+    /** Read-only variant of [shouldNotifyDaily]: true when today's alert was already sent. */
+    fun hasNotifiedDaily(alert: DailyAlert): Boolean {
+        val key = dailyAlertKey(alert) ?: return false
+        return prefs.getString(key, null) == todayKey()
+    }
+
+    private fun dailyAlertKey(alert: DailyAlert): String? = when (alert) {
+        DailyAlert.RAIN -> KEY_LAST_RAIN_ALERT
+        DailyAlert.HEAT -> KEY_LAST_HEAT_ALERT
+        DailyAlert.COLD -> KEY_LAST_COLD_ALERT
+        DailyAlert.MORNING_SUMMARY -> KEY_LAST_MORNING_SUMMARY
+        DailyAlert.RAIN_TIME -> KEY_LAST_RAIN_TIME_ALERT
+    }
+
+    private fun todayKey(): String =
+        java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US).format(java.util.Date())
+
+    /**
+     * Imminent-rain alerts use a cooldown instead of a daily key, so an ongoing rain episode can
+     * re-notify at most once per [cooldownMs].
+     */
+    fun shouldNotifyImminentRain(now: Long, cooldownMs: Long): Boolean {
+        val last = prefs.getLong(KEY_LAST_IMMINENT_RAIN, 0L)
+        if (now - last < cooldownMs) return false
+        prefs.edit().putLong(KEY_LAST_IMMINENT_RAIN, now).apply()
+        return true
+    }
+
+    fun lastAirAlertKey(): String? = prefs.getString(KEY_LAST_AIR_ALERT, null)
+
+    fun markAirAlertNotified(key: String) {
+        prefs.edit().putString(KEY_LAST_AIR_ALERT, key).apply()
     }
 
     fun shouldCheckForUpdate(): Boolean {

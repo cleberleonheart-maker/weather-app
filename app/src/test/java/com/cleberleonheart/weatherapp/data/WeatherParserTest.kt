@@ -305,6 +305,59 @@ class WeatherParserTest {
     }
 
     @Test
+    fun parseHistoryDropsTodayAndKeepsPastDays() {
+        val json = """
+            {
+              "latitude": -23.55,
+              "longitude": -46.63,
+              "daily": {
+                "time": ["2026-12-24", "2026-12-25", "2026-12-26", "2026-12-27", "2026-12-28", "2026-12-29", "2026-12-30", "2026-12-31"],
+                "temperature_2m_max": [31.0, 32.0, 33.0, 34.0, 35.0, 36.0, 37.0, 38.0],
+                "temperature_2m_min": [20.0, 21.0, 22.0, 23.0, 24.0, 25.0, 26.0, 27.0],
+                "precipitation_sum": [0.0, 1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0]
+              }
+            }
+        """.trimIndent()
+
+        val history = WeatherParser.parseHistory(json)
+
+        // o último dia (31) é "hoje" e fica de fora; restam os 7 dias anteriores
+        assertEquals(7, history.size)
+        assertEquals("2026-12-24", history.first().date)
+        assertEquals(31.0, history.first().maxTemperatureC, 0.001)
+        assertEquals(20.0, history.first().minTemperatureC, 0.001)
+        assertEquals("2026-12-30", history.last().date)
+        assertEquals(37.0, history.last().maxTemperatureC, 0.001)
+        assertEquals(6.0, history.last().precipitationMm, 0.001)
+    }
+
+    @Test
+    fun parseNowcastKeepsSlicesFromCurrentTimeOnwards() {
+        val json = """
+            {
+              "current": { "time": "2026-12-31T20:07" },
+              "minutely_15": {
+                "time": [
+                  "2026-12-31T19:45", "2026-12-31T20:00", "2026-12-31T20:15",
+                  "2026-12-31T20:30", "2026-12-31T20:45", "2026-12-31T21:00"
+                ],
+                "precipitation": [0.0, 0.0, 1.2, 0.0, 2.5, 0.0],
+                "precipitation_probability": [0, 0, 60, 0, 90, 0]
+              }
+            }
+        """.trimIndent()
+
+        val slices = WeatherParser.parseNowcast(json)
+
+        assertEquals(4, slices.size)
+        assertEquals("2026-12-31T20:15", slices.first().time)
+        assertEquals(1.2, slices.first().precipitationMm, 0.001)
+        assertEquals(60, slices.first().precipitationProbabilityPercent)
+        assertEquals("2026-12-31T21:00", slices.last().time)
+        assertEquals(0.0, slices.last().precipitationMm, 0.001)
+    }
+
+    @Test
     fun parseHourlyTruncatesToShortestParallelArray() {
         val place = Place(2, "Salvador", "Bahia", "Brasil", -12.97, -38.5)
         val json = """
